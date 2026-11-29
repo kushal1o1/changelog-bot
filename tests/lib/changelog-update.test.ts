@@ -88,3 +88,29 @@ test('adds a full changelog link when the only label is in a code example', () =
     '**Full Changelog**: https://github.com/octo/repo/compare/v1.0.0...v1.1.0',
   );
 });
+
+test.each([
+  '**Full Changelog**: https://github.com/octo/repo/compare/**',
+  '**Full Changelog:**',
+  'Full Changelog: javascript:alert(1)',
+])('replaces an invalid generated full changelog line: %s', (invalidLine) => {
+  const result = finalizeChangelogUpdate({
+    owner: 'octo',
+    repo: 'repo',
+    version: '1.1.0',
+    prevRef: 'v1.0.0',
+    releaseRef: 'v1.1.0',
+    existing: '# Changelog\n\n## [Unreleased]\n',
+    titleToPr: {},
+    llm: {
+      new_section_markdown: `## [v1.1.0] - 2026-04-10\n\n${invalidLine}`,
+      insert_after_anchor: '## [Unreleased]',
+      pr_title: 'release',
+      pr_body: 'body',
+    },
+  });
+  expect(result.updated).not.toContain(invalidLine);
+  expect(result.updated).toContain(
+    '**Full Changelog**: https://github.com/octo/repo/compare/v1.0.0...v1.1.0',
+  );
+});

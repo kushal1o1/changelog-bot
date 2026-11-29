@@ -148,7 +148,13 @@ function extractReleaseIntro(body: string): string | undefined {
   return intro || undefined;
 }
 
-function extractFullChangelog(
+/**
+ * Extract a valid Full Changelog URL from release Markdown.
+ * @param body Release Markdown to inspect.
+ * @param repo Optional repository used to resolve compare ranges.
+ * @returns The validated URL, or undefined if no valid value is present.
+ */
+export function extractFullChangelog(
   body: string,
   repo?: RepoInfo,
 ): string | undefined {
@@ -156,10 +162,12 @@ function extractFullChangelog(
     const fullMatch = line.match(FULL_CHANGELOG_RE);
     if (!fullMatch) continue;
     const link = fullMatch[FULL_CHANGELOG_LINK_MATCH_INDEX];
+    if (!link) continue;
     try {
       const url = new URL(link);
       if (
         /^https?:\/\//i.test(link) &&
+        !/[<>*`]/.test(link) &&
         (url.protocol === 'https:' || url.protocol === 'http:') &&
         url.hostname &&
         !url.username &&

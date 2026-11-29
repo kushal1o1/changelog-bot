@@ -3,7 +3,8 @@ import type { LLMOutput } from '@/types/llm.js';
 import { postprocessSection } from '@/utils/section-postprocess.js';
 import { sanitizeLLMOutput } from '@/utils/sanitize.js';
 import { FULL_CHANGELOG_RE } from '@/constants/release.js';
-import { withoutFencedCode } from '@/utils/release-markdown.js';
+import { filterOutsideFencedCode } from '@/utils/release-markdown.js';
+import { extractFullChangelog } from '@/utils/release-notes.js';
 
 type TitleToPrMap = Record<string, number>;
 
@@ -52,17 +53,22 @@ function ensureFullChangelogLine(
   prevRef: string,
   releaseRef: string,
 ): string {
-  if (
-    withoutFencedCode(sectionMarkdown.split(/\r?\n/)).some((line) =>
-      FULL_CHANGELOG_RE.test(line),
-    )
-  )
-    return sectionMarkdown;
+  let hasValidLink = false;
+  const cleanedSection = filterOutsideFencedCode(
+    sectionMarkdown.split(/\r?\n/),
+    (line) => {
+      if (!FULL_CHANGELOG_RE.test(line)) return true;
+      if (!extractFullChangelog(line, { owner, repo })) return false;
+      hasValidLink = true;
+      return true;
+    },
+  ).join('\n');
+  if (hasValidLink) return cleanedSection;
 
   const fullChangelogUrl = `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(
     prevRef,
   )}...${encodeURIComponent(releaseRef)}`;
-  return `${sectionMarkdown}\n**Full Changelog**: ${fullChangelogUrl}\n`;
+  return `${cleanedSection}\n**Full Changelog**: ${fullChangelogUrl}\n`;
 }
 
 /**
