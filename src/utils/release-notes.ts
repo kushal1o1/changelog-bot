@@ -151,6 +151,43 @@ function extractReleaseIntro(body: string): string | undefined {
   return intro || undefined;
 }
 
+function isAllowedFullChangelogUrl(link: string): boolean {
+  if (!/^https?:\/\//i.test(link) || /[<>*`]/.test(link)) return false;
+  try {
+    const url = new URL(link);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !!url.hostname &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isValidCompareRef(ref: string): boolean {
+  return (
+    !!ref &&
+    ref !== '@' &&
+    !/[\s~^:?*[\\%]/.test(ref) &&
+    !Array.from(ref).some((character) => {
+      const code = character.charCodeAt(0);
+      return code < ASCII_SPACE_CODE || code === ASCII_DELETE_CODE;
+    }) &&
+    !ref.includes('..') &&
+    !ref.includes('@{') &&
+    !ref.startsWith('/') &&
+    !ref.endsWith('/') &&
+    !ref.endsWith('.') &&
+    ref
+      .split('/')
+      .every(
+        (part) => !!part && !part.startsWith('.') && !part.endsWith('.lock'),
+      )
+  );
+}
+
 /**
  * Extract a valid Full Changelog URL from release Markdown.
  * @param body Release Markdown to inspect.
@@ -166,44 +203,12 @@ export function extractFullChangelog(
     if (!fullMatch) continue;
     const link = fullMatch[FULL_CHANGELOG_LINK_MATCH_INDEX];
     if (!link) continue;
-    try {
-      const url = new URL(link);
-      if (
-        /^https?:\/\//i.test(link) &&
-        !/[<>*`]/.test(link) &&
-        (url.protocol === 'https:' || url.protocol === 'http:') &&
-        url.hostname &&
-        !url.username &&
-        !url.password
-      )
-        return link;
-      continue;
-    } catch {
-      // Relative compare ranges are handled below.
-    }
+    if (isAllowedFullChangelogUrl(link)) return link;
     const refs = link.split('...');
-    const validRef = (ref: string): boolean =>
-      !!ref &&
-      ref !== '@' &&
-      !/[\s~^:?*[\\%]/.test(ref) &&
-      !Array.from(ref).some((character) => {
-        const code = character.charCodeAt(0);
-        return code < ASCII_SPACE_CODE || code === ASCII_DELETE_CODE;
-      }) &&
-      !ref.includes('..') &&
-      !ref.includes('@{') &&
-      !ref.startsWith('/') &&
-      !ref.endsWith('/') &&
-      !ref.endsWith('.') &&
-      ref
-        .split('/')
-        .every(
-          (part) => !!part && !part.startsWith('.') && !part.endsWith('.lock'),
-        );
     if (
       repo &&
       refs.length === COMPARE_RANGE_REF_COUNT &&
-      refs.every(validRef)
+      refs.every(isValidCompareRef)
     ) {
       return `https://github.com/${repo.owner}/${repo.repo}/compare/${refs.map(encodeURIComponent).join('...')}`;
     }
