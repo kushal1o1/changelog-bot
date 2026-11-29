@@ -60,7 +60,8 @@ export function resolveReleasePlan(
     ? normalizeReleaseName(cli.releaseName)
     : versionFromRef(releaseRef);
   const prevRef =
-    tryDetectPrevTag(releaseRef, cli.repoPath) || firstCommit(cli.repoPath);
+    tryDetectPrevTag(releaseRef, cli.repoPath, version) ||
+    firstCommit(cli.repoPath);
   const date =
     dateForRef(releaseRef, cli.repoPath) ||
     new Date().toISOString().slice(0, DATE_YYYY_MM_DD_LEN);
