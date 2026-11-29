@@ -21,6 +21,9 @@ const URL_PR_NUMBER_MATCH_INDEX = 1;
 const REF_PAREN_PR_NUMBER_MATCH_INDEX = 1;
 const REF_HASH_PR_NUMBER_MATCH_INDEX = 2;
 const FULL_CHANGELOG_LINK_MATCH_INDEX = 1;
+const ASCII_SPACE_CODE = 32;
+const ASCII_DELETE_CODE = 127;
+const COMPARE_RANGE_REF_COUNT = 2;
 const PR_URL_RE = /https?:\/\/\S+\/pull\/(\d+)/;
 const PR_REF_RE = /\(#?(\d+)\)|#(\d+)/;
 const AUTHOR_RE = /@([A-Za-z0-9_-]+(?:\[bot\])?)/;
@@ -185,7 +188,7 @@ export function extractFullChangelog(
       !/[\s~^:?*[\\%]/.test(ref) &&
       !Array.from(ref).some((character) => {
         const code = character.charCodeAt(0);
-        return code < 32 || code === 127;
+        return code < ASCII_SPACE_CODE || code === ASCII_DELETE_CODE;
       }) &&
       !ref.includes('..') &&
       !ref.includes('@{') &&
@@ -197,7 +200,11 @@ export function extractFullChangelog(
         .every(
           (part) => !!part && !part.startsWith('.') && !part.endsWith('.lock'),
         );
-    if (repo && refs.length === 2 && refs.every(validRef)) {
+    if (
+      repo &&
+      refs.length === COMPARE_RANGE_REF_COUNT &&
+      refs.every(validRef)
+    ) {
       return `https://github.com/${repo.owner}/${repo.repo}/compare/${refs.map(encodeURIComponent).join('...')}`;
     }
   }
