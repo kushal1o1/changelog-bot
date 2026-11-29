@@ -9,6 +9,7 @@ import type {
 import {
   collectReleaseH2Sections,
   collectReleasePreamble,
+  filterOutsideFencedCode,
   type RawReleaseSection,
   withoutFencedCode,
 } from '@/utils/release-markdown.js';
@@ -126,7 +127,8 @@ function parseReleaseLine(
 function toReleaseSection(
   section: RawReleaseSection,
 ): ReleaseSection | undefined {
-  const filteredLines = section.lines.filter(
+  const filteredLines = filterOutsideFencedCode(
+    section.lines,
     (line) => !FULL_CHANGELOG_RE.test(line),
   );
   const body = filteredLines.join('\n').trim();
@@ -137,11 +139,10 @@ function toReleaseSection(
 function extractReleaseIntro(body: string): string | undefined {
   // WHY: GitHub's generated notes open with an HTML comment naming the
   // release config; it is invisible on the release page and is not intro text.
-  const intro = collectReleasePreamble(body)
-    .filter(
-      (line) =>
-        !FULL_CHANGELOG_RE.test(line) && !HTML_COMMENT_LINE_RE.test(line),
-    )
+  const intro = filterOutsideFencedCode(
+    collectReleasePreamble(body),
+    (line) => !FULL_CHANGELOG_RE.test(line) && !HTML_COMMENT_LINE_RE.test(line),
+  )
     .join('\n')
     .trim();
   return intro || undefined;
@@ -151,13 +152,48 @@ function extractFullChangelog(
   body: string,
   repo?: RepoInfo,
 ): string | undefined {
-  const fullMatch = body.match(FULL_CHANGELOG_RE);
-  if (!fullMatch) return undefined;
-  const link = fullMatch[FULL_CHANGELOG_LINK_MATCH_INDEX];
-  if (/^https?:\/\//.test(link)) return link;
-  return repo
-    ? `https://github.com/${repo.owner}/${repo.repo}/compare/${link}`
-    : undefined;
+  for (const line of withoutFencedCode(body.split(/\r?\n/))) {
+    const fullMatch = line.match(FULL_CHANGELOG_RE);
+    if (!fullMatch) continue;
+    const link = fullMatch[FULL_CHANGELOG_LINK_MATCH_INDEX];
+    try {
+      const url = new URL(link);
+      if (
+        /^https?:\/\//i.test(link) &&
+        (url.protocol === 'https:' || url.protocol === 'http:') &&
+        url.hostname &&
+        !url.username &&
+        !url.password
+      )
+        return link;
+      continue;
+    } catch {
+      // Relative compare ranges are handled below.
+    }
+    const refs = link.split('...');
+    const validRef = (ref: string): boolean =>
+      !!ref &&
+      ref !== '@' &&
+      !/[\s~^:?*[\\%]/.test(ref) &&
+      !Array.from(ref).some((character) => {
+        const code = character.charCodeAt(0);
+        return code < 32 || code === 127;
+      }) &&
+      !ref.includes('..') &&
+      !ref.includes('@{') &&
+      !ref.startsWith('/') &&
+      !ref.endsWith('/') &&
+      !ref.endsWith('.') &&
+      ref
+        .split('/')
+        .every(
+          (part) => !!part && !part.startsWith('.') && !part.endsWith('.lock'),
+        );
+    if (repo && refs.length === 2 && refs.every(validRef)) {
+      return `https://github.com/${repo.owner}/${repo.repo}/compare/${refs.map(encodeURIComponent).join('...')}`;
+    }
+  }
+  return undefined;
 }
 
 /**

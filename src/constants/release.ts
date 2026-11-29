@@ -1,5 +1,5 @@
 /**
- * Regex to capture the URL or range following a "Full Changelog:" label in release notes.
- * Captures the first non-space sequence after the colon.
+ * Matches a standalone Full Changelog label and captures its value.
  */
-export const FULL_CHANGELOG_RE = /Full Changelog[^:]*:\s*(\S+)/i;
+export const FULL_CHANGELOG_RE =
+  /^ {0,3}(?:\*\*Full Changelog:\*\*|\*\*Full Changelog\*\*:|Full Changelog:)[ \t]*(\S+)[ \t]*\r?$/im;

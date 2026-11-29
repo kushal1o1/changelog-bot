@@ -10,6 +10,52 @@ import {
 import { applyDeterministicClassification } from '@/utils/deterministic-classification.js';
 
 describe('release utils', () => {
+  test.each([
+    '**Full Changelog:** https://github.com/acme/repo/compare/v1...v2',
+    '**Full Changelog**: https://github.com/acme/repo/compare/v1...v2',
+    'Full Changelog: https://github.com/acme/repo/compare/v1...v2',
+    'Full Changelog: v1...v2',
+  ])('extracts a valid full changelog from %s', (line) => {
+    expect(
+      parseReleaseNotes(line, { owner: 'acme', repo: 'repo' }).fullChangelog,
+    ).toBe('https://github.com/acme/repo/compare/v1...v2');
+  });
+
+  test.each([
+    '**Full Changelog:**',
+    'Full Changelog: **',
+    'Full Changelog: javascript:alert(1)',
+    'Full Changelog: https://',
+    'Full Changelog: https:example.com',
+    'Full Changelog: @...v2',
+    'Full Changelog: v1...v2?bad',
+    'Full Changelog: v1... ',
+    'See Full Changelog: https://example.com',
+    '    Full Changelog: https://example.com',
+    '```md\nFull Changelog: https://example.com\n```',
+  ])('ignores malformed or unrelated full changelog input %s', (body) => {
+    expect(
+      parseReleaseNotes(body, { owner: 'acme', repo: 'repo' }).fullChangelog,
+    ).toBeUndefined();
+  });
+
+  test('preserves full changelog examples in fenced intro and sections', () => {
+    const example = '```md\nFull Changelog: https://example.com\n```';
+    const parsed = parseReleaseNotes(`${example}\n\n## Notes\n${example}`, {
+      owner: 'acme',
+      repo: 'repo',
+    });
+    expect(parsed.fullChangelog).toBeUndefined();
+    expect(parsed.intro).toBe(example);
+    expect(parsed.sections[0].body).toBe(example);
+  });
+
+  test('finds a valid full changelog after an invalid one and encodes branch refs', () => {
+    const body = 'Full Changelog: **\nFull Changelog: release/v1...release/v2';
+    expect(
+      parseReleaseNotes(body, { owner: 'acme', repo: 'repo' }).fullChangelog,
+    ).toBe('https://github.com/acme/repo/compare/release%2Fv1...release%2Fv2');
+  });
   test('builds one parent release item for commits in the same pull request', () => {
     const items = buildReleaseItemsFromPullRequests(
       [

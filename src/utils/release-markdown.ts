@@ -113,6 +113,25 @@ export function withoutFencedCode(lines: string[]): string[] {
   return kept;
 }
 
+/**
+ * Filter ordinary Markdown lines while preserving fenced code blocks verbatim.
+ * @param lines Markdown lines to filter.
+ * @param keep Predicate applied to lines outside fenced code blocks.
+ * @returns Filtered lines including all fenced code.
+ */
+export function filterOutsideFencedCode(
+  lines: string[],
+  keep: (line: string) => boolean,
+): string[] {
+  let openFence: OpenCodeFence | undefined;
+  return lines.filter((line) => {
+    const fenceStep = trackCodeFence(line, openFence);
+    const inFence = !!openFence || fenceStep.isDelimiter;
+    openFence = fenceStep.openFence;
+    return inFence || keep(line);
+  });
+}
+
 function normalizeReleaseHeadingLine(line: string): string {
   if (ATX_HEADING_RE.test(line)) return line;
 

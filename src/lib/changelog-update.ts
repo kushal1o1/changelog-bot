@@ -3,6 +3,7 @@ import type { LLMOutput } from '@/types/llm.js';
 import { postprocessSection } from '@/utils/section-postprocess.js';
 import { sanitizeLLMOutput } from '@/utils/sanitize.js';
 import { FULL_CHANGELOG_RE } from '@/constants/release.js';
+import { withoutFencedCode } from '@/utils/release-markdown.js';
 
 type TitleToPrMap = Record<string, number>;
 
@@ -51,7 +52,12 @@ function ensureFullChangelogLine(
   prevRef: string,
   releaseRef: string,
 ): string {
-  if (FULL_CHANGELOG_RE.test(sectionMarkdown)) return sectionMarkdown;
+  if (
+    withoutFencedCode(sectionMarkdown.split(/\r?\n/)).some((line) =>
+      FULL_CHANGELOG_RE.test(line),
+    )
+  )
+    return sectionMarkdown;
 
   const fullChangelogUrl = `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(
     prevRef,
