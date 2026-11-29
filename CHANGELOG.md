@@ -75,7 +75,7 @@ pnpm dlx @nyaomaru/changelog-bot@0.13.0 \
 
 The feature is also available through GitHub Actions using `check: 'true'`.
 
-[[#369](https://github.com/necoz-oss/changelog-bot/pull/369)](https://github.com/necoz-oss/changelog-bot/pull/369) · [[#396](https://github.com/necoz-oss/changelog-bot/pull/396)](https://github.com/necoz-oss/changelog-bot/pull/396)
+[#369](https://github.com/necoz-oss/changelog-bot/pull/369) · [#396](https://github.com/necoz-oss/changelog-bot/pull/396)
 
 #### 📤 Reuse generated release notes
 
@@ -95,7 +95,7 @@ Thanks to @MaxonT, the GitHub Action now exposes a `release-notes` output when u
 
 Generate once, use the Markdown wherever you need it!
 
-[[#378](https://github.com/necoz-oss/changelog-bot/pull/378)](https://github.com/necoz-oss/changelog-bot/pull/378)
+[#378](https://github.com/necoz-oss/changelog-bot/pull/378)
 
 #### 🛠️ More reliable changelogs
 
@@ -126,7 +126,7 @@ We're getting closer to **v1.0.0**!
 
 Next up: finalizing our public interfaces, improving accuracy, refining WHY extraction, and building a proper documentation site.
 
-Follow our progress in [[the v1 release tracker](https://github.com/necoz-oss/changelog-bot/issues/409)](https://github.com/necoz-oss/changelog-bot/issues/409).
+Follow our progress in [the v1 release tracker](https://github.com/necoz-oss/changelog-bot/issues/409).
 
 **Small. Simple. Useful.** 💚🐈
 
@@ -140,9 +140,9 @@ Happy changelogging! 🚀
 * @DeviousCardi made their first contribution in https://github.com/necoz-oss/changelog-bot/pull/388
 * @Yshuro made their first contribution in https://github.com/necoz-oss/changelog-bot/pull/389
 
-**Full Changelog**: https://github.com/necoz-oss/changelog-bot/compare/**
+**Full Changelog**: https://github.com/necoz-oss/changelog-bot/compare/v0.12.0...v0.13.0
 
-[v0.13.0]: https://github.com/necoz-oss/changelog-bot/compare/v0...v0.13.0
+[v0.13.0]: https://github.com/necoz-oss/changelog-bot/compare/v0.12.0...v0.13.0
 
 ## [v0.12.0] - 2026-11-19
 
