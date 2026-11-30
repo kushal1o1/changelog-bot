@@ -99,6 +99,16 @@ describe('pickPreviousReleaseTag', () => {
     expect(pickPreviousReleaseTag(tags, '0.13.0-rc.2')).toBe('v0.13.0-rc.1');
     expect(pickPreviousReleaseTag(tags, 'HEAD')).toBe('v0.13.0-rc.1');
   });
+  test('skips tags at or above the release, so a backport compares from its own line', () => {
+    expect(pickPreviousReleaseTag(['v0.12.0', 'v0.13.0'], '0.12.1')).toBe('v0.12.0');
+    expect(pickPreviousReleaseTag(['v0.12.0', 'v0.12.1'], '0.12.1')).toBe('v0.12.0');
+    expect(pickPreviousReleaseTag(['v0.13.0-rc.1', 'v0.13.0-rc.2'], '0.13.0-rc.2')).toBe(
+      'v0.13.0-rc.1',
+    );
+    expect(pickPreviousReleaseTag(['v0.13.0'], '0.12.1')).toBeNull();
+    // An unparseable version has nothing to compare against, so every tag counts.
+    expect(pickPreviousReleaseTag(['v0.12.0', 'v0.13.0'], 'HEAD')).toBe('v0.13.0');
+  });
   test('returns null when no tag is a full version', () => {
     expect(pickPreviousReleaseTag(['v0', 'v1', 'latest'], '1.0.0')).toBeNull();
     expect(pickPreviousReleaseTag([], '1.0.0')).toBeNull();

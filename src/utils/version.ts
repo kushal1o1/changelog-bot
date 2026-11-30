@@ -100,7 +100,9 @@ export function compareReleaseVersions(
  * Pick the previous release boundary from the tags in a release's history.
  * WHY: The nearest tag can be a floating major tag (`v0`) that moves with every
  * release, which makes compare links and commit ranges drift. Only full
- * versions qualify, and the highest one wins, so the base stays fixed.
+ * versions qualify, and the highest one below the release wins, so the base
+ * stays fixed. A backport (`0.12.1` cut after `v0.13.0`) still compares from
+ * `v0.12.0`.
  * @param tags Tags reachable from the commit before the release.
  * @param releaseVersion Version being released, e.g. `0.13.0` or `1.0.0-rc.2`.
  * @returns The highest qualifying tag, or null when there is none.
@@ -119,6 +121,8 @@ export function pickPreviousReleaseTag(
     const version = parseReleaseTag(tag);
     if (!version) continue;
     if (!includePrereleases && version.prerelease.length) continue;
+    // WHY: A tag at or above the release is not its predecessor.
+    if (release && compareReleaseVersions(version, release) >= 0) continue;
     if (!best || compareReleaseVersions(version, best.version) > 0) {
       best = { tag, version };
     }
