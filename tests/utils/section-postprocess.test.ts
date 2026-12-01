@@ -36,6 +36,181 @@ describe('postprocessSection', () => {
     );
   });
 
+  test('reuses an existing Chore section instead of creating a duplicate', () => {
+    const markdown = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Changed',
+      '',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '- Refactor core pipeline',
+      '',
+      '### Fixed',
+      '',
+      '- Fix bug',
+      '',
+      '### Chore',
+      '',
+      '- Adjust release scripts',
+      '',
+    ].join('\n');
+
+    const expected = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Changed',
+      '',
+      '- Refactor core pipeline',
+      '',
+      '### Fixed',
+      '',
+      '- Fix bug',
+      '',
+      '### Chore',
+      '',
+      '- Adjust release scripts',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '',
+    ].join('\n');
+
+    const out = postprocessSection(markdown, {});
+
+    expect(out).toBe(expected);
+  });
+
+  test('avoids duplicating an identical dependency entry already in Chore', () => {
+    const markdown = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Changed',
+      '',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '- Refactor core pipeline',
+      '',
+      '### Chore',
+      '',
+      '- Adjust release scripts',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '',
+    ].join('\n');
+
+    const expected = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Changed',
+      '',
+      '- Refactor core pipeline',
+      '',
+      '### Chore',
+      '',
+      '- Adjust release scripts',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '',
+    ].join('\n');
+
+    const out = postprocessSection(markdown, {});
+
+    expect(out).toBe(expected);
+  });
+
+  test('removes the Changed section when all entries are relocated', () => {
+    const markdown = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Changed',
+      '',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '',
+      '### Fixed',
+      '',
+      '- Fix bug',
+      '',
+    ].join('\n');
+
+    const expected = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Fixed',
+      '',
+      '- Fix bug',
+      '',
+      '### Chore',
+      '',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '',
+    ].join('\n');
+
+    const out = postprocessSection(markdown, {});
+
+    expect(out).toBe(expected);
+  });
+
+  test('preserves original markdown when no dependency updates are present', () => {
+    const markdown = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Added',
+      '',
+      '- Add feature A',
+      '',
+      '### Changed',
+      '',
+      '- Refactor core pipeline',
+      '',
+      '### Fixed',
+      '',
+      '- Fix bug',
+      '',
+      '### Chore',
+      '',
+      '- Adjust release scripts',
+      '',
+    ].join('\n');
+
+    const out = postprocessSection(markdown, {});
+
+    expect(out).toBe(markdown);
+  });
+
+  test('is idempotent when postprocessSection is run twice', () => {
+    const markdown = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Changed',
+      '',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '- Refactor core pipeline',
+      '',
+      '### Fixed',
+      '',
+      '- Fix bug',
+      '',
+    ].join('\n');
+
+    const expected = [
+      '## [v1.2.3] - 2025-01-01',
+      '',
+      '### Changed',
+      '',
+      '- Refactor core pipeline',
+      '',
+      '### Fixed',
+      '',
+      '- Fix bug',
+      '',
+      '### Chore',
+      '',
+      '- chore(deps): Update dependency prettier to v3.8.0',
+      '',
+    ].join('\n');
+
+    const firstPass = postprocessSection(markdown, {});
+    const secondPass = postprocessSection(firstPass, {});
+
+    expect(firstPass).toBe(expected);
+    expect(secondPass).toBe(firstPass);
+  });
+
   test('does not modify when Breaking Changes is already at the top', () => {
     const markdown = [
       '## [v1.2.3] - 2025-01-01',
