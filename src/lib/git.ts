@@ -4,6 +4,7 @@ import { GitError } from '@/lib/errors.js';
 import { isError } from '@/utils/is.js';
 import type { CommitLite } from '@/types/commit.js';
 import { hasConventionalBreakingDeclaration } from '@/utils/conventional.js';
+import { pickPreviousReleaseTag, versionFromRef } from '@/utils/version.js';
 
 /**
  * Pattern that whitelists simple tag or branch names (alphanumeric plus ._-).
@@ -125,13 +126,30 @@ export function tryFindPullRequestNumberForBranch(
   if (!pullRefsOutput) return null;
   return findPullRequestNumberByHeadSha(pullRefsOutput, remoteHeadSha);
 }
-/** Detect the previous tag relative to the given tag. */
+/**
+ * Detect the previous release tag in the history of the given ref.
+ * WHY: `git describe` returns the nearest tag of any shape, which can be a
+ * floating tag such as `v0`. Only full `X.Y.Z` versions reachable from the
+ * commit before the release qualify, and the highest one is used.
+ * @param currentTag Ref of the release being generated, e.g. `v0.13.0` or `HEAD`.
+ * @param cwd Optional repository working directory.
+ * @param releaseVersion Version being released; defaults to the one in
+ *   `currentTag`. A stable version skips prerelease tags.
+ * @returns Previous release tag, or null when the history has none.
+ */
 export function tryDetectPrevTag(
   currentTag: string,
   cwd?: string,
+  releaseVersion: string = versionFromRef(currentTag),
 ): string | null {
   assertSafeGitRef(currentTag, 'current tag');
-  return tryRun(['describe', '--tags', '--abbrev=0', `${currentTag}^`], cwd);
+  const tagList = tryRun(['tag', '--merged', `${currentTag}^`], cwd);
+  if (!tagList) return null;
+  const tags = tagList
+    .split('\n')
+    .map((tagName) => tagName.trim())
+    .filter(Boolean);
+  return pickPreviousReleaseTag(tags, releaseVersion);
 }
 
 /** Get the first commit SHA in the repository. */
