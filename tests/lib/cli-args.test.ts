@@ -285,16 +285,23 @@ describe('cli-args', () => {
   });
 
   test('preserves configured check when omitted and permits explicit disabling', async () => {
+    // Given
     const cwd = mkdtempSync(join(tmpdir(), 'changelog-bot-'));
     try {
       writeFileSync(
         join(cwd, 'changelog-bot.config.json'),
         JSON.stringify({ check: true }),
       );
-      expect((await parseCliArgs(['node', 'cli'], { cwd })).check).toBe(true);
-      expect(
-        (await parseCliArgs(['node', 'cli', '--no-check'], { cwd })).check,
-      ).toBe(false);
+
+      // When
+      const omittedCheck = await parseCliArgs(['node', 'cli'], { cwd });
+      const disabledCheck = await parseCliArgs(['node', 'cli', '--no-check'], {
+        cwd,
+      });
+
+      // Then
+      expect(omittedCheck.check).toBe(true);
+      expect(disabledCheck.check).toBe(false);
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
