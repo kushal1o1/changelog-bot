@@ -1,5 +1,13 @@
-import { readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from '@jest/globals';
 
 const REPO_ROOT = process.cwd();
@@ -148,41 +156,56 @@ describe('public contract parity', () => {
   const contractRows = extractPublicContractRows(readRepoFile('README.md'));
 
   test('README public contract table covers CLI flags parsed by yargs', () => {
+    // Given
+    const cliArgsSource = readRepoFile('src/lib/cli-args.ts');
+
+    // When
     const documentedCliOptions = uniqueSorted(
       contractRows.flatMap((row) => row.cliFlags.map(cliFlagToYargsOption)),
     );
-    const yargsOptions = extractYargsOptions(
-      readRepoFile('src/lib/cli-args.ts'),
-    );
+    const yargsOptions = extractYargsOptions(cliArgsSource);
 
+    // Then
     expect(documentedCliOptions).toEqual(yargsOptions);
   });
 
   test('README public contract table covers config file keys', () => {
+    // Given
+    const configSchemaSource = readRepoFile('src/schema/config-file.ts');
+
+    // When
     const documentedConfigKeys = uniqueSorted(
       contractRows
         .map((row) => row.configKey)
         .filter((configKey): configKey is string => Boolean(configKey)),
     );
-    const schemaKeys = extractConfigSchemaKeys(
-      readRepoFile('src/schema/config-file.ts'),
-    );
+    const schemaKeys = extractConfigSchemaKeys(configSchemaSource);
 
+    // Then
     expect(documentedConfigKeys).toEqual(schemaKeys);
   });
 
   test('README public contract table covers action inputs', () => {
+    // Given
+    const actionYaml = readRepoFile('action.yml');
+
+    // When
     const documentedActionInputs = uniqueSorted(
       contractRows
         .map((row) => row.actionInput)
         .filter((actionInput): actionInput is string => Boolean(actionInput)),
     );
-    const actionInputs = extractActionInputs(readRepoFile('action.yml'));
+    const actionInputs = extractActionInputs(actionYaml);
 
+    // Then
     expect(documentedActionInputs).toEqual(actionInputs);
   });
 
   test('README public contract table covers reusable workflow inputs', () => {
+    // Given
+    const workflowYaml = readRepoFile('.github/workflows/changelog.yaml');
+
+    // When
     const documentedWorkflowInputs = uniqueSorted(
       contractRows
         .map((row) => row.workflowInput)
@@ -190,29 +213,38 @@ describe('public contract parity', () => {
           Boolean(workflowInput),
         ),
     );
-    const workflowInputs = extractWorkflowInputs(
-      readRepoFile('.github/workflows/changelog.yaml'),
-    );
+    const workflowInputs = extractWorkflowInputs(workflowYaml);
 
+    // Then
     expect(documentedWorkflowInputs).toEqual(workflowInputs);
   });
 
   test('action and reusable workflow expose the same public inputs', () => {
-    const actionInputs = extractActionInputs(readRepoFile('action.yml'));
-    const workflowInputs = extractWorkflowInputs(
-      readRepoFile('.github/workflows/changelog.yaml'),
-    );
+    // Given
+    const actionYaml = readRepoFile('action.yml');
+    const workflowYaml = readRepoFile('.github/workflows/changelog.yaml');
+
+    // When
+    const actionInputs = extractActionInputs(actionYaml);
+    const workflowInputs = extractWorkflowInputs(workflowYaml);
     const workflowInputsAsActionNames = workflowInputs.map((workflowInput) =>
       workflowInput.replaceAll('_', '-'),
     );
 
+    // Then
     expect(uniqueSorted(workflowInputsAsActionNames)).toEqual(actionInputs);
   });
 
   test('exposes release notes as a documented action output', () => {
-    const actionYaml = readRepoFile('action.yml');
-    const readmeText = readRepoFile('README.md');
+    // Given
+    const actionPath = 'action.yml';
+    const readmePath = 'README.md';
 
+    // When
+    const actionYaml = readRepoFile(actionPath);
+    const readmeText = readRepoFile(readmePath);
+
+    // Then
     expect(actionYaml).toContain('\noutputs:\n  release-notes:\n');
     expect(actionYaml).toContain(
       'value: ${{ steps.changelog-bot.outputs.release-notes }}',
@@ -223,9 +255,15 @@ describe('public contract parity', () => {
   });
 
   test('forwards the changelog drift check through CI wrappers', () => {
-    const actionYaml = readRepoFile('action.yml');
-    const workflowYaml = readRepoFile('.github/workflows/changelog.yaml');
+    // Given
+    const actionPath = 'action.yml';
+    const workflowPath = '.github/workflows/changelog.yaml';
 
+    // When
+    const actionYaml = readRepoFile(actionPath);
+    const workflowYaml = readRepoFile(workflowPath);
+
+    // Then
     expect(actionYaml).toContain('INPUT_CHECK: ${{ inputs.check }}');
     expect(actionYaml).toContain(
       'if [ "${INPUT_CHECK:-}" = "true" ]; then\n          CMD+=(--check)',
@@ -236,10 +274,80 @@ describe('public contract parity', () => {
     expect(workflowYaml).toContain('check: ${{ inputs.check }}');
   });
 
-  test('forwards the WHY engine and TypeSafe credential through CI wrappers', () => {
+  test.each([
+    ['', undefined],
+    ['true', '--check'],
+    ['false', '--no-check'],
+  ])('executes the action with check input %j', (input, expectedFlag) => {
+    // Given
     const actionYaml = readRepoFile('action.yml');
-    const workflowYaml = readRepoFile('.github/workflows/changelog.yaml');
+    const runStart = actionYaml.indexOf(
+      '      run: |\n        set -euo pipefail',
+      actionYaml.indexOf('id: changelog-bot'),
+    );
+    const runEnd = actionYaml.indexOf('\n# Notes:', runStart);
+    if (runStart === -1 || runEnd === -1)
+      throw new Error('Action run script not found');
+    const script = actionYaml
+      .slice(runStart, runEnd)
+      .split('\n')
+      .slice(1)
+      .map((line) => line.replace(/^ {8}/, ''))
+      .join('\n');
+    const tempDir = mkdtempSync(join(tmpdir(), 'changelog-action-contract-'));
+    try {
+      const commandPath = join(tempDir, 'corepack');
+      const argsPath = join(tempDir, 'args');
+      writeFileSync(
+        commandPath,
+        '#!/bin/bash\nprintf "%s\\n" "$@" > "$CONTRACT_ARGS"\n',
+      );
+      chmodSync(commandPath, 0o755);
 
+      // When
+      const result = spawnSync('bash', ['-c', script], {
+        env: {
+          PATH: `${tempDir}:${process.env.PATH}`,
+          INPUT_MINIMUM_PACKAGE_AGE_DAYS: '0',
+          INPUT_CHECK: input,
+          CONTRACT_ARGS: argsPath,
+        },
+        encoding: 'utf8',
+      });
+      // Then
+      expect(result.status).toBe(0);
+      const args = readFileSync(argsPath, 'utf8').trim().split('\n');
+      expect(args.includes('--check')).toBe(expectedFlag === '--check');
+      expect(args.includes('--no-check')).toBe(expectedFlag === '--no-check');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('documents every accepted environment variable', () => {
+    // Given
+    const schema = readRepoFile('src/schema/env.ts');
+    const readme = readRepoFile('README.md');
+
+    // When
+    const names = [...schema.matchAll(/^ {2}([A-Z][A-Z_]+):/gm)].map(
+      (match) => match[1],
+    );
+    // Then
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(readme).toContain(`\`${name}\``);
+  });
+
+  test('forwards the WHY engine and TypeSafe credential through CI wrappers', () => {
+    // Given
+    const actionPath = 'action.yml';
+    const workflowPath = '.github/workflows/changelog.yaml';
+
+    // When
+    const actionYaml = readRepoFile(actionPath);
+    const workflowYaml = readRepoFile(workflowPath);
+
+    // Then
     expect(actionYaml).toContain(
       "INPUT_WHY_ENGINE: ${{ inputs['why-engine'] }}",
     );
