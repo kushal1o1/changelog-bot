@@ -1,5 +1,13 @@
-import { readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from '@jest/globals';
 
 const REPO_ROOT = process.cwd();
@@ -234,6 +242,62 @@ describe('public contract parity', () => {
       'elif [ "${INPUT_CHECK:-}" = "false" ]; then\n          CMD+=(--no-check)',
     );
     expect(workflowYaml).toContain('check: ${{ inputs.check }}');
+  });
+
+  test.each([
+    ['', undefined],
+    ['true', '--check'],
+    ['false', '--no-check'],
+  ])('executes the action with check input %j', (input, expectedFlag) => {
+    const actionYaml = readRepoFile('action.yml');
+    const runStart = actionYaml.indexOf(
+      '      run: |\n        set -euo pipefail',
+      actionYaml.indexOf('id: changelog-bot'),
+    );
+    const runEnd = actionYaml.indexOf('\n# Notes:', runStart);
+    if (runStart === -1 || runEnd === -1)
+      throw new Error('Action run script not found');
+    const script = actionYaml
+      .slice(runStart, runEnd)
+      .split('\n')
+      .slice(1)
+      .map((line) => line.replace(/^ {8}/, ''))
+      .join('\n');
+    const tempDir = mkdtempSync(join(tmpdir(), 'changelog-action-contract-'));
+    try {
+      const commandPath = join(tempDir, 'corepack');
+      const argsPath = join(tempDir, 'args');
+      writeFileSync(
+        commandPath,
+        '#!/bin/bash\nprintf "%s\\n" "$@" > "$CONTRACT_ARGS"\n',
+      );
+      chmodSync(commandPath, 0o755);
+      const result = spawnSync('bash', ['-c', script], {
+        env: {
+          PATH: `${tempDir}:${process.env.PATH}`,
+          INPUT_MINIMUM_PACKAGE_AGE_DAYS: '0',
+          INPUT_CHECK: input,
+          CONTRACT_ARGS: argsPath,
+        },
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(0);
+      const args = readFileSync(argsPath, 'utf8').trim().split('\n');
+      expect(args.includes('--check')).toBe(expectedFlag === '--check');
+      expect(args.includes('--no-check')).toBe(expectedFlag === '--no-check');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('documents every accepted environment variable', () => {
+    const schema = readRepoFile('src/schema/env.ts');
+    const readme = readRepoFile('README.md');
+    const names = [...schema.matchAll(/^ {2}([A-Z][A-Z_]+):/gm)].map(
+      (match) => match[1],
+    );
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(readme).toContain(`\`${name}\``);
   });
 
   test('forwards the WHY engine and TypeSafe credential through CI wrappers', () => {

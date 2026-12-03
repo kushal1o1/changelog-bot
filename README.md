@@ -370,11 +370,15 @@ Bring your own keys and tokens as needed—`changelog-bot` only asks for what it
   - `OPENAI_API_KEY` (optional)
   - `ANTHROPIC_API_KEY` (optional)
   - `GEMINI_API_KEY` (optional)
+  - `XAI_API_KEY` (optional)
   - `TYPESAFE_API_KEY` (optional; required only with `--why-engine jev`)
   - `REPO_FULL_NAME` (optional, `owner/repo`; used for link resolution)
+  - `GITHUB_REPOSITORY` (fallback for `REPO_FULL_NAME`)
+  - `GITHUB_API_BASE` (fallback for `CHANGELOG_BOT_API_BASE`)
   - `OPENAI_MODEL` (optional; defaults to `gpt-4o-mini`)
   - `ANTHROPIC_MODEL` (optional; defaults to `claude-3-5-sonnet-20240620`)
   - `GEMINI_MODEL` (optional; defaults to `gemini-3.5-flash`)
+  - `XAI_MODEL` (optional; defaults to `grok-4.7`)
   - `TYPESAFE_MODEL` (optional; defaults to `jev-latest`)
 
 ### Fallback behavior (when AI is unavailable)
@@ -819,11 +823,44 @@ npx @nyaomaru/changelog-bot --help
 - The CLI supports only patched Node.js release lines: `^22.23.4`,
   `^24.22.1`, and `^26.12.1`. Node.js 20 and earlier are unsupported. The
   bundled composite action installs Node.js `24.22.1` before running the CLI.
+  The repository's CI currently tests on the pinned Node.js 24 toolchain on
+  Ubuntu; the reusable workflow also runs on `ubuntu-latest`. Other supported
+  Node lines and operating systems are not covered by that CI matrix.
 - To pin versions:
   - Action: use a major tag (`uses: necoz-oss/changelog-bot@v0`) or a specific ref (e.g., `@v0.1.2`).
   - Action + CLI pin: set `npm-version` input (e.g., `npm-version: 0.1.2`). Set `minimum-package-age-days` to a positive value when you want pnpm to block newly published package versions.
   - npx: `npx @nyaomaru/changelog-bot@0.1.2 ...`.
 - From `v1` onward, we follow SemVer: no breaking changes without a major version bump.
+
+The v1 stable surface is the CLI options and defaults, config keys and JSON
+schema, environment variables, Action and reusable workflow inputs, Action
+output, exit codes, and stream behavior described above. Explicit CLI values
+override config file values; omitted values use the config and then defaults.
+The default config file is optional, but an explicitly named missing file and
+unknown config keys are errors. Boolean CLI options accept their `--no-` form;
+`--no-ai` selects deterministic mode and `--ai` reverses it. Action boolean
+inputs use the strings `true` and `false`; an omitted input leaves the config
+value intact. Other strings are currently ignored, so callers should not rely
+on them for validation.
+
+The exact generated prose, ordering of nondeterministic provider responses,
+diagnostic wording, internal modules and types (including `ReleaseDraft` and
+`ReleaseResult`) are not a public SDK or compatibility guarantees. The `jev`
+WHY engine, its TypeSafe integration and confidence thresholds are experimental
+and may change within v1. There are currently no deprecated CLI options.
+New optional options can be added in minor releases; incompatible changes to
+stable surfaces require a major release. Consumers migrating from v0 should
+review release notes, pin both the Action ref and `npm-version`, check any
+config against the schema shipped with that version, and run `--check` or a
+dry run before upgrading CI.
+
+Before publishing v1, the release process must establish and test a floating
+`v1` tag that moves only for v1 releases, make the v1 reusable workflow call
+the v1 Action, and ensure its default npm version cannot select a later major.
+Today the workflow calls `@v0`, the tag automation moves only `v0`, and the
+Action's `latest` npm default can cross major versions. A pinned Action ref
+alone therefore does not pin the CLI; set `npm-version` explicitly. The `v0`
+tag remains on the last eligible v0 release when v1 is published.
 
 <p align="center">
     <img src="https://raw.githubusercontent.com/necoz-oss/changelog-bot/main/public/ChangelogBot_text.png" width="600px" align="center" alt="changelog-bot text" />

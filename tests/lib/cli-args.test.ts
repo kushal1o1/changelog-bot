@@ -284,6 +284,22 @@ describe('cli-args', () => {
     }
   });
 
+  test('preserves configured check when omitted and permits explicit disabling', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'changelog-bot-'));
+    try {
+      writeFileSync(
+        join(cwd, 'changelog-bot.config.json'),
+        JSON.stringify({ check: true }),
+      );
+      expect((await parseCliArgs(['node', 'cli'], { cwd })).check).toBe(true);
+      expect(
+        (await parseCliArgs(['node', 'cli', '--no-check'], { cwd })).check,
+      ).toBe(false);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   test('lets CLI flags override config file values', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'changelog-bot-'));
     try {
