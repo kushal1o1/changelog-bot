@@ -13,6 +13,7 @@ export const ReleaseItemSchema = z.object({
 export const ReleaseSectionSchema = z.object({
   heading: z.string(),
   body: z.string(),
+  placement: z.enum(['before', 'after']).optional(),
 });
 
 export const ParsedReleaseSchema = z.object({

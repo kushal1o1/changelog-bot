@@ -2,6 +2,7 @@ import { SECTION_ORDER } from '@/constants/changelog.js';
 import type { CategoryAssignments } from '@/types/changelog.js';
 import type { ReleaseChange, ReleaseSection } from '@/types/release.js';
 import {
+  alignIntroHeadings,
   CHANGELOG_ADDITIONAL_SECTION_HEADING_LEVEL,
   demoteAdditionalSectionHeadings,
 } from '@/utils/release-markdown.js';
@@ -57,9 +58,9 @@ function appendAdditionalReleaseSections(
 function appendReleaseIntro(lines: string[], intro: string | undefined): void {
   const body = intro?.trim();
   if (!body) return;
-  // WHY: The intro sits directly under the version H2, so any heading it
-  // carries is demoted below the H3 categories to keep the section structure.
-  lines.push(demoteAdditionalSectionHeadings(body), '');
+  // WHY: The intro sits directly under the version H2, so its top heading
+  // becomes an H3 like the sections around it instead of skipping to H4.
+  lines.push(alignIntroHeadings(body), '');
 }
 
 /**
@@ -88,8 +89,17 @@ export function buildSectionFromRelease(params: {
   const lines: string[] = [`## [v${version}] - ${date}`, ''];
 
   appendReleaseIntro(lines, params.intro);
+  // WHY: Sections the author wrote above "What's Changed" introduce the
+  // release, so they lead; the rest, and any without a placement, follow it.
+  appendAdditionalReleaseSections(
+    lines,
+    sections.filter((section) => section.placement === 'before'),
+  );
   appendCategorizedReleaseSections(lines, changes, assignments, whyLabel);
-  appendAdditionalReleaseSections(lines, sections);
+  appendAdditionalReleaseSections(
+    lines,
+    sections.filter((section) => section.placement !== 'before'),
+  );
 
   if (params.fullChangelog) {
     lines.push(`**Full Changelog**: ${params.fullChangelog}`, '');

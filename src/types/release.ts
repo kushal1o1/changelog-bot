@@ -49,6 +49,8 @@ export type ReleaseSection = {
   heading: string;
   /** Markdown body for the section. */
   body: string;
+  /** Side of "What's Changed" the section was written on in the source notes. */
+  placement?: 'before' | 'after';
 };
 
 /** Aggregated release data parsed from GitHub notes. */
