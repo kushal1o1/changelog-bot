@@ -70,10 +70,14 @@ export async function parseCliArgs(
     .option('fail-on-llm-error', { type: 'boolean' })
     .option('require-provider', { type: 'boolean' })
     .option('ai', { type: 'boolean' })
-    .option('why', { type: 'boolean' })
+    .option('why', {
+      type: 'boolean',
+      describe: 'Optionally extract evidence-backed WHY notes',
+    })
     .option('why-engine', {
       type: 'string',
       choices: ['llm', 'jev'] as const,
+      describe: 'WHY engine (jev is experimental)',
     })
     .option('why-max-prs', { type: 'number' })
     .option('why-max-chars-per-pr', { type: 'number' })

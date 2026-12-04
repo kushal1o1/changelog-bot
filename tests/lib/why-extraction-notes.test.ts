@@ -19,6 +19,23 @@ describe('acceptWhyNotes', () => {
     requiresHighConfidence: false,
   };
 
+  test('omits an overlong provider note rather than clipping its qualification', () => {
+    const result = acceptWhyNotes(
+      {
+        items: [
+          {
+            prNumber: 42,
+            why: `${'A'.repeat(180)} unless disabled.`,
+            confidence: 'high',
+          },
+        ],
+      },
+      [singleItem],
+      'medium',
+    );
+    expect(result.notes).toEqual([]);
+  });
+
   const subChange1: WhyExtractionItem = {
     prNumber: 100,
     changeId: 'pr:100:c1',

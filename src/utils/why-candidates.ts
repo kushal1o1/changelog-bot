@@ -256,7 +256,9 @@ export function boundSnippets(
   for (const snippet of snippets) {
     const availableChars = maxCharsPerPr - usedChars;
     if (availableChars <= 0) break;
-    bounded.push(snippet.slice(0, availableChars));
+    // WHY: A prefix can reverse or omit the qualification of a rationale.
+    if (snippet.length > availableChars) break;
+    bounded.push(snippet);
     usedChars += snippet.length + 1;
   }
   return bounded;
@@ -302,7 +304,9 @@ export function buildWhyCandidateSnippets(
     for (const line of cleanedLines) {
       const compactLine = line.replace(/\s+/g, ' ').trim();
       if (compactLine.length < MIN_WHY_CANDIDATE_LINE_LENGTH) continue;
-      snippets.push(compactLine.slice(0, 240));
+      // WHY: Never present a clipped line as complete evidence.
+      if (compactLine.length > 240) continue;
+      snippets.push(compactLine);
       if (snippets.join('\n').length >= maxCharsPerPr) {
         return boundSnippets(snippets, maxCharsPerPr);
       }

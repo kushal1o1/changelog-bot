@@ -578,4 +578,15 @@ describe('why-preprocess', () => {
     expect(result.lowTrust).toBe(false);
     expect(result.skippedReason).toContain('automatic maintenance PR');
   });
+
+  test('omits a rationale line that exceeds the candidate budget', () => {
+    const result = preprocessWhyPrBody(
+      target,
+      details({
+        body: '## Why\nBecause this crashes production unless the optional feature is disabled.',
+      }),
+      { maxCharsPerPr: 40 },
+    );
+    expect(result.item).toBeUndefined();
+  });
 });

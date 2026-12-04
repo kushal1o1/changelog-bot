@@ -24,8 +24,7 @@ function normalizeWhyText(why: string): string {
   return why
     .replace(/\s+/g, ' ')
     .replace(/^[-*]\s+/, '')
-    .trim()
-    .slice(0, 180);
+    .trim();
 }
 
 /**
@@ -141,7 +140,8 @@ export function acceptWhyNotes(
     }
 
     const why = normalizeWhyText(providerResult.why);
-    if (!why) continue;
+    // WHY: Clipping a note can remove a qualification or reverse its meaning.
+    if (!why || why.length > 180) continue;
     notes.push({
       ...providerResult,
       changeId: item.changeId,
