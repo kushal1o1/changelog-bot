@@ -221,11 +221,15 @@ export function collectReleasePreamble(body: string): string[] {
 }
 
 /**
- * Demote headings inside a release section rendered below a changelog H3.
- * @param body Additional release-note section body.
- * @returns Body with nested headings adjusted while code fences remain intact.
+ * Rewrite the level of every ATX heading outside fenced code.
+ * @param body Markdown to rewrite.
+ * @param nextLevel Maps a heading's level to its new level, capped at H6.
+ * @returns Markdown with heading levels rewritten and code fences intact.
  */
-export function demoteAdditionalSectionHeadings(body: string): string {
+function rewriteHeadingLevels(
+  body: string,
+  nextLevel: (level: number) => number,
+): string {
   let openFence: OpenCodeFence | undefined;
 
   return body
@@ -243,15 +247,44 @@ export function demoteAdditionalSectionHeadings(body: string): string {
       const headingMatch = line.match(ATX_HEADING_RE);
       if (!headingMatch) return line;
 
-      const headingLevel = headingMatch[HEADING_MARKER_MATCH_INDEX].length;
       const nestedLevel = Math.min(
-        Math.max(
-          headingLevel + HEADING_LEVEL_STEP,
-          MIN_NESTED_ADDITIONAL_SECTION_HEADING_LEVEL,
-        ),
+        nextLevel(headingMatch[HEADING_MARKER_MATCH_INDEX].length),
         MAX_MARKDOWN_ATX_HEADING_LEVEL,
       );
       return `${'#'.repeat(nestedLevel)} ${headingMatch[HEADING_TEXT_MATCH_INDEX]}`;
     })
     .join('\n');
+}
+
+/**
+ * Demote headings inside a release section rendered below a changelog H3.
+ * @param body Additional release-note section body.
+ * @returns Body with nested headings adjusted while code fences remain intact.
+ */
+export function demoteAdditionalSectionHeadings(body: string): string {
+  return rewriteHeadingLevels(body, (level) =>
+    Math.max(
+      level + HEADING_LEVEL_STEP,
+      MIN_NESTED_ADDITIONAL_SECTION_HEADING_LEVEL,
+    ),
+  );
+}
+
+/**
+ * Re-level the headings of a release intro rendered under the version H2.
+ * @param body Release intro markdown.
+ * @returns Intro whose top heading is an H3, with nested levels and code fences kept.
+ */
+export function alignIntroHeadings(body: string): string {
+  const levels = withoutFencedCode(body.split('\n')).flatMap((line) => {
+    const marker =
+      normalizeReleaseHeadingLine(line).match(ATX_HEADING_RE)?.[
+        HEADING_MARKER_MATCH_INDEX
+      ];
+    return marker ? [marker.length] : [];
+  });
+  if (!levels.length) return body;
+  const shift =
+    CHANGELOG_ADDITIONAL_SECTION_HEADING_LEVEL - Math.min(...levels);
+  return rewriteHeadingLevels(body, (level) => level + shift);
 }

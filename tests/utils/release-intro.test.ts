@@ -157,7 +157,7 @@ describe('buildSectionFromRelease intro', () => {
     );
   });
 
-  test('demotes headings inside the intro below the category headings', () => {
+  test('puts the top intro heading one level below the version heading', () => {
     const section = buildSectionFromRelease({
       version: '1.0.0',
       date: '2026-11-19',
@@ -166,7 +166,9 @@ describe('buildSectionFromRelease intro', () => {
       intro: '# Big release\n\nHello.',
     });
 
-    expect(section).toContain('#### Big release\n\nHello.\n\n### Added');
+    expect(section).toContain(
+      '## [v1.0.0] - 2026-11-19\n\n### Big release\n\nHello.\n\n### Added',
+    );
     expect(section).not.toMatch(/^# Big release/m);
   });
 });

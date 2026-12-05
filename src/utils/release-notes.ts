@@ -241,7 +241,10 @@ export function parseReleaseNotes(
   }
 
   const seenSections = new Set<string>();
-  for (const section of h2Sections) {
+  const changesIndex = h2Sections.findIndex((section) =>
+    isWhatsChangedHeading(section.heading),
+  );
+  for (const [index, section] of h2Sections.entries()) {
     if (
       isWhatsChangedHeading(section.heading) ||
       isFullChangelogHeading(section.heading)
@@ -254,7 +257,16 @@ export function parseReleaseNotes(
     const sectionKey = `${normalizeHeading(structuredSection.heading)}\n${structuredSection.body.trim()}`;
     if (seenSections.has(sectionKey)) continue;
     seenSections.add(sectionKey);
-    additionalSections.push(structuredSection);
+    // WHY: Record which side of "What's Changed" the author put the section
+    // on, so an overview written above the change list can stay above it.
+    additionalSections.push(
+      changesIndex < 0
+        ? structuredSection
+        : {
+            ...structuredSection,
+            placement: index < changesIndex ? 'before' : 'after',
+          },
+    );
   }
 
   const candidate: ParsedRelease = {

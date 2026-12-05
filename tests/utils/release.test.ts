@@ -224,6 +224,7 @@ describe('release utils', () => {
     expect(parsed.sections?.[0]).toEqual({
       heading: 'Release Notes',
       body: 'Remember to update configuration files manually.',
+      placement: 'after',
     });
   });
 
@@ -291,10 +292,12 @@ describe('release utils', () => {
       {
         heading: whatsNewHeading,
         body: 'Includes user-facing highlights and examples.',
+        placement: 'before',
       },
       {
         heading: 'Migration Notes',
         body: 'No migration steps required.',
+        placement: 'after',
       },
     ]);
     expect(parsed.fullChangelog).toBe(
@@ -336,6 +339,7 @@ describe('release utils', () => {
           '- uses: nyaomaru/changelog-bot@v0',
           '```',
         ].join('\n'),
+        placement: 'before',
       },
     ]);
   });
@@ -423,6 +427,7 @@ describe('release utils', () => {
       {
         heading: 'Migration Notes',
         body: 'No migration steps required.',
+        placement: 'after',
       },
     ]);
   });
