@@ -226,8 +226,7 @@ Candidates are cleaned and deduplicated, with a 20,000-character body scan,
 240-character body-line limit, configurable per-PR budget (800 by default), and
 12,000-character total budget. Lines that do not fit are omitted, so context
 can be missing and valid reasons can be lost. Provider notes longer than 180
-characters after normalization are omitted. Local scoring uses section
-retained section structure and candidate markers, plus an issue-reference
+characters after normalization are omitted. Local scoring uses retained section structure and candidate markers, plus an issue-reference
 signal from the body, with a score of 5 needed for a provider call
 and 7 to render. Provider confidence must meet `--why-confidence` (medium by
 default); non-ASCII text without a strong recognized section requires high
