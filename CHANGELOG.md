@@ -5,6 +5,152 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.13.1] - 2026-12-05
+
+`changelog-bot` v0.13.1 is here! 🎉
+
+Another patch release, another step closer to **v1.0.0**!
+
+This update focuses on making changelog generation more predictable, preserving the original structure of release notes, and providing clearer feedback when changes are filtered out.
+
+Small improvements, but important ones for building a tool developers can trust! 😸💚
+
+### What's improved? 🛠️
+
+#### 📋 Release notes now preserve their original structure
+
+Thanks to **@noahkhomer18**, changelog-bot now keeps manually written release-note sections in their intended positions!
+
+Previously, sections written before `What's Changed`, such as installation instructions, release highlights, or special thanks, could end up below the automatically categorized changes.
+
+Now, the original structure is preserved:
+
+- Introductory sections stay before the categorized changes.
+- Sections written after `What's Changed` remain afterward.
+- Heading levels are adjusted for consistent Markdown structure.
+- Existing releases without `What's Changed` retain their previous behavior.
+
+We also added a real-world regression fixture based on SafePaste's first release!
+
+[[#423](https://github.com/necoz-oss/changelog-bot/pull/423)](https://github.com/necoz-oss/changelog-bot/pull/423) · [[#417](https://github.com/necoz-oss/changelog-bot/issues/417)](https://github.com/necoz-oss/changelog-bot/issues/417)
+
+#### 🔍 Clearer messages when changes are filtered out
+
+Another great contribution from **@noahkhomer18**!
+
+When using `--audience user`, changelog-bot previously reported that no changes were found, even when commits existed but were excluded by the audience filter.
+
+Now, it explains what happened:
+
+```text
+No user-facing changes found in release range (v1.2.3): 3 changes were left out by --audience user
+```
+
+This makes it easier to distinguish an empty release from changes excluded by the selected audience.
+
+The underlying classification behavior remains unchanged and is being investigated separately.
+
+[[#425](https://github.com/necoz-oss/changelog-bot/pull/425)](https://github.com/necoz-oss/changelog-bot/pull/425) · [[#419](https://github.com/necoz-oss/changelog-bot/issues/419)](https://github.com/necoz-oss/changelog-bot/issues/419)
+
+#### 🛡️ Safer WHY extraction
+
+WHY notes should help explain why a change was made, not invent explanations that sound convincing.
+
+This release improves the evidence-handling process:
+
+- Incomplete candidate lines are omitted instead of being cut off.
+- Bot-authored linked issues are excluded using the existing heuristics.
+- Discarded sections no longer contribute structural trust.
+- Overlong WHY notes are omitted instead of being clipped.
+- Provider instructions more clearly favor omission when evidence is uncertain or conflicting.
+
+WHY remains optional and best-effort. Generative AI can still produce unsupported interpretations, so generated notes should be reviewed before publication.
+
+The experimental Jev engine remains experimental, and further grounding verification is tracked separately.
+
+[[#421](https://github.com/necoz-oss/changelog-bot/pull/421)](https://github.com/necoz-oss/changelog-bot/pull/421) · [[#422](https://github.com/necoz-oss/changelog-bot/issues/422)](https://github.com/necoz-oss/changelog-bot/issues/422)
+
+#### 🏷️ More reliable release-tag handling
+
+Thanks to **@noahkhomer18**, changelog-bot now selects the previous release tag based on version ordering rather than simply choosing the nearest tag.
+
+This helps avoid incorrect changelog ranges when tags are created or discovered out of chronological order.
+
+We also improved parsing of Full Changelog links in release notes.
+
+[[#415](https://github.com/necoz-oss/changelog-bot/pull/415)](https://github.com/necoz-oss/changelog-bot/pull/415) · [[#414](https://github.com/necoz-oss/changelog-bot/pull/414)](https://github.com/necoz-oss/changelog-bot/pull/414)
+
+### More improvements behind the scenes ⚙️
+
+We've also strengthened the foundations for future releases:
+
+- **Public compatibility contract:** Documented which CLI, configuration, and GitHub Action interfaces are intended to remain stable in v1.
+- **Regression coverage:** Expanded testing for dependency relocation in generated Markdown.
+- **Maintenance:** Updated dependencies and continued improving release reliability.
+
+[[#418](https://github.com/necoz-oss/changelog-bot/pull/418)](https://github.com/necoz-oss/changelog-bot/pull/418) · [[#416](https://github.com/necoz-oss/changelog-bot/pull/416)](https://github.com/necoz-oss/changelog-bot/pull/416) · [[#424](https://github.com/necoz-oss/changelog-bot/pull/424)](https://github.com/necoz-oss/changelog-bot/pull/424)
+
+### Thank you, contributors! 💚
+
+A huge thank you to everyone who helped make this release possible!
+
+- **[[@noahkhomer18](https://github.com/noahkhomer18)](https://github.com/noahkhomer18)** — For improving release-note ordering, tag selection, and audience-filtering diagnostics. Your attention to real-world behavior and regression tests continues to make changelog-bot more reliable!
+- **[[@johnnylemonny](https://github.com/johnnylemonny)](https://github.com/johnnylemonny)** — For expanding dependency relocation regression coverage and helping protect Markdown generation against future regressions. Thank you for your continued contributions!
+- **[[@nyaomaru](https://github.com/nyaomaru)](https://github.com/nyaomaru)** — For strengthening WHY extraction, documenting the v1 public contract, and improving release-note parsing.
+
+And thank you to everyone who opened issues, shared feedback, reviewed changes, or helped us discover unexpected behavior.
+
+Every contribution helps us move forward! 😸💚
+
+### What's next? 👀
+
+We're continuing toward **v1.0.0**!
+
+Our next priorities include:
+
+- Improving deterministic classification accuracy.
+- Evaluating WHY grounding and real-provider quality.
+- Finalizing v1 release automation and compatibility.
+- Continuing real-world integration testing.
+
+You can follow the progress in our [[v1 release tracker](https://github.com/necoz-oss/changelog-bot/issues/409)](https://github.com/necoz-oss/changelog-bot/issues/409).
+
+We're not rushing v1. We'd rather get the foundations right, one improvement at a time.
+
+Happy changelogging! 🚀🐈
+
+---
+
+### Fixed
+
+- parse bold full changelog labels by @nyaomaru in [#414](https://github.com/necoz-oss/changelog-bot/pull/414)
+  - Why: Parse bold Full Changelog labels correctly and replace malformed generated links with a valid fallback.
+- pick the previous release tag by version, not the nearest tag by @noahkhomer18 in [#415](https://github.com/necoz-oss/changelog-bot/pull/415)
+  - Why: The floating `v0` tag changes when new releases are published, so historical comparison links become inaccurate or empty.
+- tighten v1 evidence and omission boundaries (#405) by @nyaomaru in [#421](https://github.com/necoz-oss/changelog-bot/pull/421)
+- keep authored release-note sections in their source order by @noahkhomer18 in [#423](https://github.com/necoz-oss/changelog-bot/pull/423)
+  - Why: The generated changelog can interrupt a human-written release introduction with auto-categorized PR entries.
+- say when --audience user left out every change by @noahkhomer18 in [#425](https://github.com/necoz-oss/changelog-bot/pull/425)
+  - Why: The message ignored the information about left-out changes that were already recorded in `excludedChanges`.
+
+### Docs
+
+- 0.13.0 by @github-actions[bot] in [#411](https://github.com/necoz-oss/changelog-bot/pull/411)
+- define v1 public compatibility contract by @nyaomaru in [#418](https://github.com/necoz-oss/changelog-bot/pull/418)
+
+### Test
+
+- expand dependency relocation regression coverage (#357) by @johnnylemonny in [#416](https://github.com/necoz-oss/changelog-bot/pull/416)
+
+### Chore
+
+- bump the minor-and-patch group with 6 updates by @dependabot[bot] in [#424](https://github.com/necoz-oss/changelog-bot/pull/424)
+- Release: 0.13.1 by @github-actions[bot] in [#426](https://github.com/necoz-oss/changelog-bot/pull/426)
+
+**Full Changelog**: https://github.com/necoz-oss/changelog-bot/compare/v0.13.0...v0.13.1
+
+[v0.13.1]: https://github.com/necoz-oss/changelog-bot/compare/v0.13.0...v0.13.1
+
 ## [v0.13.0] - 2026-11-28
 
 `changelog-bot` v0.13.0 is here! 🚀🐈
