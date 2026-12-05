@@ -170,6 +170,22 @@ the v1 architectural boundary.
 
 ## WHY enrichment
 
+WHY is opt-in and best effort. The v1 default LLM engine is prompted to use
+explicit, relevant evidence and omit uncertainty; trust and confidence gates
+cannot prove that generated paraphrases are grounded. Candidate order favors
+strong PR sections, linked issues, then other PR text, but does not reliably
+resolve conflicts. Candidate origin is transient and not individually supplied
+to the model, except for issue-title labels. Bot-author checks are heuristic.
+Bounded scanning and whole-line omission can discard necessary context. The
+README describes the limits, thresholds, and failure behavior. Jev remains an
+experimental selector with probabilistic relevance and rationale judgments;
+its source-text selection does not establish that the source is accurate.
+When preprocessing produces no accepted candidate, or a provider result fails
+the identity, trust, confidence, or length gates, no note is attached. Skipped
+or failed enrichment never supplies an invented deterministic WHY fallback.
+Stronger semantic verification and real-provider evaluation are tracked in
+https://github.com/necoz-oss/changelog-bot/issues/422.
+
 WHY extraction is an independent optional enrichment stage. It must not be
 combined with the general editorial response because it has different evidence
 and trust requirements. It may use either the configured LLM provider or the

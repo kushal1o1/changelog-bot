@@ -59,6 +59,75 @@ function provider(): Provider {
 }
 
 describe('runWhyExtraction', () => {
+  test.each([
+    { options: { noAi: true }, key: true, reason: '--no-ai is set' },
+    {
+      options: { failOnLlmError: true },
+      key: false,
+      reason: 'missing API key',
+    },
+  ])(
+    'skips before fetching when enrichment is unavailable: $reason',
+    async ({ options, key, reason }) => {
+      const selectedProvider = provider();
+      const fetchPRDetails = jest.fn<FetchPRDetails>();
+      const llm = {
+        new_section_markdown:
+          '### Fixed\n\n- Fix [#12](https://github.com/octo/repo/pull/12)',
+        pr_title: 'release',
+        pr_body: 'body',
+      };
+      const result = await runWhyExtraction({
+        cli: { ...cli, ...options },
+        llm,
+        changelogAiUsed: false,
+        provider: selectedProvider,
+        hasProviderKey: key,
+        owner: 'octo',
+        repo: 'repo',
+        githubApiBase: 'https://api.github.com',
+        fetchPRDetails,
+      });
+      expect(result.llm).toBe(llm);
+      expect(result.diagnostics.fallbackReasons.join(' ')).toContain(reason);
+      expect(fetchPRDetails).not.toHaveBeenCalled();
+      expect(selectedProvider.extractWhyNotes).not.toHaveBeenCalled();
+    },
+  );
+
+  test('fails in strict mode when the WHY provider fails', async () => {
+    const selectedProvider = provider();
+    jest
+      .mocked(selectedProvider.extractWhyNotes)
+      .mockRejectedValue(new Error('invalid schema'));
+    await expect(
+      runWhyExtraction({
+        cli: { ...cli, failOnLlmError: true },
+        llm: {
+          new_section_markdown:
+            '### Fixed\n\n- Fix [#12](https://github.com/octo/repo/pull/12)',
+          pr_title: 'release',
+          pr_body: 'body',
+        },
+        changelogAiUsed: false,
+        provider: selectedProvider,
+        hasProviderKey: true,
+        owner: 'octo',
+        repo: 'repo',
+        githubApiBase: 'https://api.github.com',
+        fetchPRDetails: jest.fn<FetchPRDetails>(async () => ({
+          status: 'success',
+          data: {
+            number: 12,
+            title: 'Fix crash',
+            body: '## Why\nBecause the parser crashes on large inputs and interrupts production.',
+            author: 'alice',
+          },
+        })),
+      }),
+    ).rejects.toThrow('WHY extraction failed: invalid schema');
+  });
+
   test('fetches trusted PR bodies and renders accepted WHY notes', async () => {
     const selectedProvider = provider();
     jest.mocked(selectedProvider.extractWhyNotes).mockResolvedValue({

@@ -124,7 +124,7 @@ describe('why-preprocess with linked issues', () => {
       url: 'https://github.com/octo/repo/issues/237',
     };
 
-    // Budget only allows the title and part of the summary; Motivation is dropped
+    // Budget only allows the title; neither the summary nor motivation fits.
     const budgetConstrainedResult = preprocessWhyPrBody(
       target,
       details({ body: 'Fixes #237' }),
@@ -140,14 +140,10 @@ describe('why-preprocess with linked issues', () => {
       [linkedIssue],
     );
 
-    expect(budgetConstrainedResult.item).toBeDefined();
+    expect(budgetConstrainedResult.item).toBeUndefined();
     expect(unconstrainedResult.item).toBeDefined();
 
-    // The unconstrained item has the strong 'motivation' section retained (+4 points)
-    expect(
-      (unconstrainedResult.item?.trustScore ?? 0) -
-        (budgetConstrainedResult.item?.trustScore ?? 0),
-    ).toBeGreaterThanOrEqual(4);
+    expect(budgetConstrainedResult.lowTrust).toBe(true);
   });
 
   test('preserves inline Why label scoring from pull request description', () => {
@@ -186,7 +182,7 @@ describe('why-preprocess with linked issues', () => {
     const result = preprocessWhyPrBody(
       target,
       details({ body: `${longPrBody}\n\nFixes #238` }),
-      { maxCharsPerPr: 250 },
+      { maxCharsPerPr: 400 },
       [linkedIssue],
     );
 
@@ -195,6 +191,50 @@ describe('why-preprocess with linked issues', () => {
     // Both PR candidate text and issue evidence must be present
     expect(joinedCandidates).toContain('This is an extensive description');
     expect(joinedCandidates).toContain('Issue #238: Buffer overflow');
+  });
+
+  test('does not use bot-authored linked issue evidence', () => {
+    const result = preprocessWhyPrBody(
+      target,
+      details({ body: 'Fixes #240' }),
+      { maxCharsPerPr: 800 },
+      [
+        {
+          number: 240,
+          title: 'Parser crash',
+          body: '### Why\nBecause the parser crashes on large inputs.',
+          author: 'helper[bot]',
+          url: 'https://github.com/octo/repo/issues/240',
+        },
+      ],
+    );
+    expect(result.item).toBeUndefined();
+  });
+
+  test('a dropped PR rationale section does not contribute structural trust', () => {
+    const linkedIssue: IssueDetails = {
+      number: 241,
+      title: 'Parser crash on malformed input',
+      body: '### Problem\nMalformed input causes the parser to crash during processing.',
+      author: 'bob',
+      url: 'https://github.com/octo/repo/issues/241',
+    };
+    const options = { maxCharsPerPr: 800 };
+    const baseline = preprocessWhyPrBody(
+      target,
+      details({ body: 'Fixes #241' }),
+      options,
+      [linkedIssue],
+    );
+    const dropped = preprocessWhyPrBody(
+      target,
+      details({ body: `Fixes #241\n## Why\n${'x'.repeat(241)}` }),
+      options,
+      [linkedIssue],
+    );
+    expect(baseline.item).toBeDefined();
+    expect(dropped.item?.candidates).toEqual(baseline.item?.candidates);
+    expect(dropped.item?.trustScore).toBe(baseline.item?.trustScore);
   });
 
   test('does not falsely credit issue section when duplicate text exists in weak PR section', () => {

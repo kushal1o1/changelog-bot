@@ -168,6 +168,13 @@ function containsNonAscii(value: string): boolean {
   return Array.from(value).some((character) => character.charCodeAt(0) > 127);
 }
 
+function limitBody(body: string): string {
+  if (body.length <= WHY_RAW_BODY_SCAN_LIMIT) return body;
+  const prefix = body.slice(0, WHY_RAW_BODY_SCAN_LIMIT);
+  // WHY: The last line may lose a qualification beyond the scan boundary.
+  return prefix.slice(0, Math.max(0, prefix.lastIndexOf('\n')));
+}
+
 /**
  * Convert a PR body and optional linked issue material into bounded WHY candidate snippets with local trust.
  * @param target Changelog PR target.
@@ -196,16 +203,15 @@ export function preprocessWhyPrBody(
   }
 
   const rawPrBody = details.body ?? '';
-  const body = normalizeWhyBody(rawPrBody).slice(0, WHY_RAW_BODY_SCAN_LIMIT);
+  const body = limitBody(normalizeWhyBody(rawPrBody));
 
   // Collect candidate sections and snippets from linked issues
   const issueEntries: CandidateEntry[] = [];
   if (linkedIssues && linkedIssues.length > 0) {
     for (const linkedIssue of linkedIssues) {
-      const sanitizedIssueBody = sanitizeIssueBody(linkedIssue.body).slice(
-        0,
-        WHY_RAW_BODY_SCAN_LIMIT,
-      );
+      if (linkedIssue.author && BOT_AUTHOR_RE.test(linkedIssue.author))
+        continue;
+      const sanitizedIssueBody = limitBody(sanitizeIssueBody(linkedIssue.body));
       const cleanIssueTitle = linkedIssue.title.replace(/\s+/g, ' ').trim();
       if (cleanIssueTitle.length >= MIN_WHY_CANDIDATE_LINE_LENGTH) {
         issueEntries.push({
@@ -372,13 +378,7 @@ export function preprocessWhyPrBody(
     if (candidateEntry.text.length <= availableChars) {
       boundedEntries.push({ entry: candidateEntry, text: candidateEntry.text });
       usedChars += candidateEntry.text.length + 1;
-    } else {
-      const slicedText = candidateEntry.text.slice(0, availableChars);
-      if (slicedText.length >= MIN_WHY_CANDIDATE_LINE_LENGTH) {
-        boundedEntries.push({ entry: candidateEntry, text: slicedText });
-      }
-      break;
-    }
+    } else break;
   }
 
   const candidates = boundedEntries.map((b) => b.text);
@@ -398,7 +398,12 @@ export function preprocessWhyPrBody(
     ),
   );
 
-  const combinedSections = [...extracted.sections, ...effectiveIssueSections];
+  const effectivePrSections = boundedEntries.flatMap(({ entry }) =>
+    entry.origin.kind === 'pr' && entry.origin.section
+      ? [entry.origin.section]
+      : [],
+  );
+  const combinedSections = [...effectivePrSections, ...effectiveIssueSections];
   const combinedBodyForScoring = `${body}\n${issueEntries.map((e) => e.text).join('\n')}`;
 
   const trustScore = scoreCandidateMaterial(

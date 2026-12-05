@@ -39,6 +39,8 @@ export function buildWhyExtractionPrompt(input: WhyExtractionInput): unknown {
     task: 'For each PR, write one short WHY note only when the candidates clearly state why the change was made.',
     rules: [
       'Do not infer from code behavior, title alone, or general knowledge.',
+      'Use only reasons that directly apply to the changelog item; omit unrelated or conflicting evidence when the correct reason is uncertain.',
+      'Omit incomplete or ambiguous evidence and do not fill in missing context.',
       'Do not explain what changed unless it directly states why it changed.',
       'Omit PRs where the reason is unclear, weak, or only describes implementation details.',
       'Keep each WHY note to one sentence, 140 characters or fewer.',
