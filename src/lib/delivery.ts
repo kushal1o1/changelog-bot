@@ -1,6 +1,7 @@
 import type { GeneratedChangelog, DeliveryResult } from '@/types/delivery.js';
 import type { ChangelogRunLogger } from '@/lib/changelog-dry-run.js';
 import type { CreatePRParams } from '@/types/pr.js';
+import { describeNoChanges } from '@/utils/audience-filter.js';
 
 export type DeliverChangelogDependencies = {
   /** Ensures GitHub token is present for PR creation. */
@@ -39,10 +40,12 @@ export async function deliverChangelog(
   } = payload;
 
   if (outcome?.kind === 'no-changes') {
+    const noChanges = describeNoChanges(
+      outcome.excludedChanges,
+      `for release v${version}`,
+    );
     if (destination === 'pull-request') {
-      deps.log(
-        `No changes found for release v${version}; skipping PR creation.`,
-      );
+      deps.log(`${noChanges}; skipping PR creation.`);
       return {
         destination: 'pull-request',
         skipped: true,
@@ -50,9 +53,7 @@ export async function deliverChangelog(
       };
     }
     if (destination === 'file') {
-      deps.log(
-        `No changes found for release v${version}; skipping file update.`,
-      );
+      deps.log(`${noChanges}; skipping file update.`);
       return {
         destination: 'file',
         changelogPath,
@@ -60,7 +61,7 @@ export async function deliverChangelog(
         reason: 'no-changes',
       };
     }
-    deps.log(`No changes found for release v${version}; nothing to output.`);
+    deps.log(`${noChanges}; nothing to output.`);
     return {
       destination: 'stdout',
       skipped: true,
