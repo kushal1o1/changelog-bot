@@ -10,7 +10,11 @@ import {
   ReleaseValidationError,
   validateReleaseResult,
 } from '@/utils/release-validation.js';
-import { filterReleaseDraftByAudience } from '@/utils/audience-filter.js';
+import {
+  countAudienceExclusions,
+  describeNoChanges,
+  filterReleaseDraftByAudience,
+} from '@/utils/audience-filter.js';
 import type { ReleaseChange, ReleaseDraft } from '@/types/release.js';
 import type { CategoryAssignments } from '@/types/changelog.js';
 
@@ -129,5 +133,66 @@ describe('filterReleaseDraftByAudience', () => {
     const result = filterReleaseDraftByAudience(draft, 'user');
 
     expect(() => validateReleaseResult(result)).not.toThrow();
+  });
+});
+
+describe('describeNoChanges', () => {
+  test('counts the changes the user audience leaves out', () => {
+    const draft = createDraft([createChange('pr:1'), createChange('pr:2')], {
+      'pr:1': SECTION_CHORE,
+      'pr:2': SECTION_CHORE,
+    });
+
+    const outcome = validateReleaseResult(
+      filterReleaseDraftByAudience(draft, 'user'),
+    );
+
+    if (outcome.kind !== 'no-changes') {
+      throw new Error(`expected no-changes, got ${outcome.kind}`);
+    }
+    expect(countAudienceExclusions(outcome.excludedChanges)).toBe(2);
+    expect(
+      describeNoChanges(outcome.excludedChanges, 'for release v1.0.0'),
+    ).toBe(
+      'No user-facing changes found for release v1.0.0: 2 changes were left out by --audience user',
+    );
+  });
+
+  test('uses the singular for one change left out', () => {
+    const draft = createDraft([createChange('pr:1')], {
+      'pr:1': SECTION_CHORE,
+    });
+
+    const outcome = validateReleaseResult(
+      filterReleaseDraftByAudience(draft, 'user'),
+    );
+
+    if (outcome.kind !== 'no-changes') {
+      throw new Error(`expected no-changes, got ${outcome.kind}`);
+    }
+    expect(
+      describeNoChanges(outcome.excludedChanges, 'for release v1.0.0'),
+    ).toBe(
+      'No user-facing changes found for release v1.0.0: 1 change was left out by --audience user',
+    );
+  });
+
+  test('keeps the plain message when the audience left nothing out', () => {
+    expect(describeNoChanges([], 'for release v1.0.0')).toBe(
+      'No changes found for release v1.0.0',
+    );
+    expect(
+      describeNoChanges(
+        [
+          { change: createChange('pr:1'), reason: 'duplicate' },
+          {
+            change: createChange('pr:2'),
+            reason: 'collapsed-into-pr',
+            detail: '#12',
+          },
+        ],
+        'for release v1.0.0',
+      ),
+    ).toBe('No changes found for release v1.0.0');
   });
 });

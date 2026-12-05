@@ -8,6 +8,7 @@ import {
   formatDryRunDiagnostics,
   formatDryRunJsonReport,
 } from '@/utils/dry-run-diagnostics.js';
+import { describeNoChanges } from '@/utils/audience-filter.js';
 
 /** Logger used for user-visible changelog workflow output. */
 export type ChangelogRunLogger = (message: string) => void;
@@ -119,7 +120,12 @@ export function writeDryRunOutput(params: WriteDryRunOutputParams): void {
   if (outcome?.kind === 'no-changes') {
     if (!cli.dryRunJsonReport) {
       log('');
-      log(`No changes found in release range (v${outcome.version})`);
+      log(
+        describeNoChanges(
+          outcome.excludedChanges,
+          `in release range (v${outcome.version})`,
+        ),
+      );
     }
     return;
   }

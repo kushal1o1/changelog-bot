@@ -193,6 +193,44 @@ describe('deliverChangelog', () => {
     });
   });
 
+  test.each([
+    ['pull-request', 'skipping PR creation.'],
+    ['file', 'skipping file update.'],
+    ['stdout', 'nothing to output.'],
+  ] as const)(
+    'says when the user audience left out every change (%s)',
+    async (destination, action) => {
+      const deps = createMockDeps();
+      const filtered = (sha: string) => ({
+        change: {
+          id: `commit:${sha}` as const,
+          title: 'show where output was written to',
+          origin: { kind: 'commit' as const, sha },
+        },
+        reason: 'filtered' as const,
+        detail: 'audience:user',
+      });
+
+      await deliverChangelog(
+        {
+          ...basePayload,
+          destination,
+          outcome: {
+            kind: 'no-changes',
+            version: '1.2.3',
+            date: '2026-11-08',
+            excludedChanges: [filtered('cc77c1b'), filtered('cefba8f')],
+          },
+        },
+        deps,
+      );
+
+      expect(deps.log).toHaveBeenCalledWith(
+        `No user-facing changes found for release v1.2.3: 2 changes were left out by --audience user; ${action}`,
+      );
+    },
+  );
+
   test('skips stdout delivery when outcome is no-changes', async () => {
     const deps = createMockDeps();
     const result = await deliverChangelog(

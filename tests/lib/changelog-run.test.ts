@@ -239,6 +239,54 @@ describe('executeChangelogRun', () => {
     );
   });
 
+  test('dry-run says when the user audience left out every change', async () => {
+    const log = jest.fn<(message: string) => void>();
+    const filtered = (sha: string) => ({
+      change: {
+        id: `commit:${sha}` as const,
+        title: 'show where output was written to',
+        origin: { kind: 'commit' as const, sha },
+      },
+      reason: 'filtered' as const,
+      detail: 'audience:user',
+    });
+    const deps = createChangelogRunDeps({
+      buildChangelogLlmOutput: jest.fn<
+        ChangelogRunDependencies['buildChangelogLlmOutput']
+      >(async () => ({
+        llm: createMockLlmOutput({ new_section_markdown: '' }),
+        aiUsed: false,
+        fallbackReasons: [],
+        outcome: {
+          kind: 'no-changes',
+          version: '2.0.3',
+          date: '2026-11-20',
+          excludedChanges: [filtered('cc77c1b'), filtered('cefba8f')],
+        },
+      })),
+      finalizeChangelogUpdate: jest.fn<
+        ChangelogRunDependencies['finalizeChangelogUpdate']
+      >(() => ({
+        llm: createMockLlmOutput(),
+        updated: 'existing changelog',
+      })),
+    });
+
+    await executeChangelogRun({
+      cli: { ...cli, dryRun: true },
+      appConfig,
+      log,
+      deps,
+    });
+
+    expect(log).toHaveBeenCalledWith(
+      'No user-facing changes found in release range (v2.0.3): 2 changes were left out by --audience user',
+    );
+    expect(log).not.toHaveBeenCalledWith(
+      'No changes found in release range (v2.0.3)',
+    );
+  });
+
   test('dry-run with dryRunJsonReport outputs JSON report including outcome for empty release', async () => {
     const log = jest.fn<(message: string) => void>();
     const deps = createChangelogRunDeps({
@@ -753,7 +801,7 @@ describe('executeChangelogRun', () => {
     );
     expect(log).not.toHaveBeenCalled();
   });
-  
+
   test('writes a user-audience release while preserving previous releases', async () => {
     const log = jest.fn<(message: string) => void>();
     const writeChangelog = jest.fn<(path: string, content: string) => void>();
@@ -925,8 +973,44 @@ describe('executeChangelogRun', () => {
     expect(deps.ensureGithubTokenRequired).not.toHaveBeenCalled();
 
     expect(log).toHaveBeenCalledWith(
-      'No changes found for release v1.2.3; skipping PR creation.',
+      'No user-facing changes found for release v1.2.3: 1 change was left out by --audience user; skipping PR creation.',
     );
   });
 
+  test('dry-run counts the commits the user audience left out of a release range', async () => {
+    const log = jest.fn<(message: string) => void>();
+
+    const deps = createChangelogRunDeps(
+      {
+        prepareExistingChangelog: jest.fn(() => '# Changelog\n'),
+        commitsInRange: jest.fn(() => [
+          { sha: 'cc77c1b', subject: 'show where output was written to' },
+          {
+            sha: 'cefba8f',
+            subject: 'show no files attatched instead of blank',
+          },
+          { sha: '9d1e0a2', subject: 'update package version to v2.0.3' },
+        ]),
+        buildChangelogLlmOutput,
+      },
+      { useRealFinalization: true },
+    );
+
+    await executeChangelogRun({
+      cli: createMockCliOptions({
+        audience: 'user',
+        dryRun: true,
+        noAi: true,
+        releaseBody: '',
+      }),
+      appConfig,
+      log,
+      deps,
+    });
+
+    expect(deps.writeChangelog).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(
+      'No user-facing changes found in release range (v1.2.3): 3 changes were left out by --audience user',
+    );
+  });
 });

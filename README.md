@@ -100,6 +100,8 @@ The available audiences are:
 
 The `user` audience excludes maintenance-oriented entries such as documentation, tests, chores, and reverted changes. Additional release-note sections are not affected.
 
+When the `user` audience leaves out every change in the range, the run says how many it left out instead of reporting that no changes were found, for example `No user-facing changes found in release range (v1.2.3): 3 changes were left out by --audience user`. Run with `--audience all` to see them.
+
 Audience filtering does not change the output destination. Use `--output` independently to choose between a pull request, a local file, or stdout.
 
 ### Dry-run for latest release
