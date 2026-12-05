@@ -72,7 +72,7 @@ export async function parseCliArgs(
     .option('ai', { type: 'boolean' })
     .option('why', {
       type: 'boolean',
-      describe: 'Optionally extract evidence-backed WHY notes',
+      describe: 'Optionally extract best-effort WHY notes',
     })
     .option('why-engine', {
       type: 'string',

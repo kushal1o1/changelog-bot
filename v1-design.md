@@ -180,6 +180,11 @@ Bounded scanning and whole-line omission can discard necessary context. The
 README describes the limits, thresholds, and failure behavior. Jev remains an
 experimental selector with probabilistic relevance and rationale judgments;
 its source-text selection does not establish that the source is accurate.
+When preprocessing produces no accepted candidate, or a provider result fails
+the identity, trust, confidence, or length gates, no note is attached. Skipped
+or failed enrichment never supplies an invented deterministic WHY fallback.
+Stronger semantic verification and real-provider evaluation are tracked in
+https://github.com/necoz-oss/changelog-bot/issues/422.
 
 WHY extraction is an independent optional enrichment stage. It must not be
 combined with the general editorial response because it has different evidence

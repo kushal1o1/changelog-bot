@@ -68,7 +68,7 @@ Using it in CI? Jump to [GitHub Actions integration](#github-actions-integration
 | `--fail-on-llm-error`    | Fail instead of falling back when provider calls fail    | `false`                                |
 | `--require-provider`     | Fail when the selected provider API key is missing       | `false`                                |
 | `--no-ai`                | Skip all provider calls and use deterministic output     | `false`                                |
-| `--why`                  | Extract short WHY notes from PR descriptions             | `false`                                |
+| `--why`                  | Extract best-effort WHY notes from PR and issue evidence | `false`                                |
 | `--why-engine`           | WHY engine (`llm` or experimental `jev`)                 | `llm`                                  |
 | `--why-max-prs`          | Maximum PRs to inspect for WHY extraction                | `30`                                   |
 | `--why-max-chars-per-pr` | Maximum candidate characters sent per PR                 | `800`                                  |
@@ -196,11 +196,12 @@ pnpm dlx @nyaomaru/changelog-bot \
 ```
 
 WHY notes are only considered for `Added`, `Changed`, `Fixed`, and `Breaking`
-items. Maintenance, dependency, docs, and chore items are skipped. Local trust
-and provider confidence gates reject low-scoring results. The provider is asked
-to omit unclear reasons. With `--fail-on-llm-error`, provider failures fail the run; otherwise the
-main changelog still proceeds and WHY extraction is skipped with a diagnostic
-reason.
+items. Other categories are excluded; bot authors and dependency-update titles
+are also filtered by heuristics. Local trust and provider confidence gates
+reject low-scoring results. The provider is asked
+to omit unclear reasons. With `--fail-on-llm-error`, provider failures fail the
+run; otherwise the main changelog still proceeds and WHY extraction is skipped
+with a diagnostic reason.
 
 WHY is best-effort enrichment: the default `llm` engine is asked to use only
 explicit, relevant evidence and omit ambiguous, conflicting, unrelated, or
@@ -208,6 +209,8 @@ implementation-only material. Its confidence and relevance judgments are
 probabilistic; local checks cannot verify that a paraphrase is supported, and
 incorrect notes remain possible. Review generated notes before publishing.
 No speculative fallback note is created when extraction is skipped or fails.
+When no candidate survives local preprocessing, or a provider result fails
+identity, trust, confidence, or length checks, that result is omitted.
 
 Within a run, closing references and eligible same-repository issue URLs can
 provide up to two linked issues. Candidate ordering favors explicit PR rationale,
@@ -220,11 +223,12 @@ linked issues are excluded using author-name heuristics, as are dependency
 update PRs; these checks do not establish authorship or factual accuracy.
 
 Candidates are cleaned and deduplicated, with a 20,000-character body scan,
-240-character line limit, configurable per-PR budget (800 by default), and
+240-character body-line limit, configurable per-PR budget (800 by default), and
 12,000-character total budget. Lines that do not fit are omitted, so context
 can be missing and valid reasons can be lost. Provider notes longer than 180
 characters after normalization are omitted. Local scoring uses section
-structure and textual markers, with a score of 5 needed for a provider call
+retained section structure and candidate markers, plus an issue-reference
+signal from the body, with a score of 5 needed for a provider call
 and 7 to render. Provider confidence must meet `--why-confidence` (medium by
 default); non-ASCII text without a strong recognized section requires high
 confidence. These heuristics are not independent proof of relevance or truth.
@@ -239,8 +243,8 @@ Unavailable GitHub metadata also causes affected evidence to be skipped.
 The preprocessor recognizes common reason/context section headings in English,
 Spanish, French, German, Portuguese, Italian, Dutch, Japanese, Chinese, Korean,
 and Russian. This is a heading-alias list, not a hard language limit: compact PR
-descriptions in other languages can still reach provider judgment, and missing
-or unclear evidence is still omitted rather than guessed. A `Description`
+descriptions in other languages can still reach provider judgment. The provider
+is instructed to omit unclear evidence rather than guess. A `Description`
 section can also supply WHY evidence when its prose explicitly marks the reason,
 for example with `WHY:`, `because`, or `in order to`.
 

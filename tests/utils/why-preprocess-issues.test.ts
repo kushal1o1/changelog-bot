@@ -211,6 +211,32 @@ describe('why-preprocess with linked issues', () => {
     expect(result.item).toBeUndefined();
   });
 
+  test('a dropped PR rationale section does not contribute structural trust', () => {
+    const linkedIssue: IssueDetails = {
+      number: 241,
+      title: 'Parser crash on malformed input',
+      body: '### Problem\nMalformed input causes the parser to crash during processing.',
+      author: 'bob',
+      url: 'https://github.com/octo/repo/issues/241',
+    };
+    const options = { maxCharsPerPr: 800 };
+    const baseline = preprocessWhyPrBody(
+      target,
+      details({ body: 'Fixes #241' }),
+      options,
+      [linkedIssue],
+    );
+    const dropped = preprocessWhyPrBody(
+      target,
+      details({ body: `Fixes #241\n## Why\n${'x'.repeat(241)}` }),
+      options,
+      [linkedIssue],
+    );
+    expect(baseline.item).toBeDefined();
+    expect(dropped.item?.candidates).toEqual(baseline.item?.candidates);
+    expect(dropped.item?.trustScore).toBe(baseline.item?.trustScore);
+  });
+
   test('does not falsely credit issue section when duplicate text exists in weak PR section', () => {
     // WHY: Deduplication should not attribute strong issue section trust to a PR when
     // identical text comes from a weaker PR section.
