@@ -346,6 +346,81 @@ describe('executeChangelogRun', () => {
     );
   });
 
+  test('dry-run JSON report preserves audience:user excludedChanges when all changes are filtered', async () => {
+    const log = jest.fn<(message: string) => void>();
+    const filtered = (sha: string, title: string) => ({
+      change: {
+        id: `commit:${sha}` as const,
+        title,
+        origin: { kind: 'commit' as const, sha },
+      },
+      reason: 'filtered' as const,
+      detail: 'audience:user',
+    });
+    const excluded = [
+      filtered('cc77c1b', 'refactor internal parser'),
+      filtered('cefba8f', 'update ci workflow'),
+    ];
+    const deps = createChangelogRunDeps({
+      buildChangelogLlmOutput: jest.fn<
+        ChangelogRunDependencies['buildChangelogLlmOutput']
+      >(async () => ({
+        llm: createMockLlmOutput({ new_section_markdown: '' }),
+        aiUsed: false,
+        fallbackReasons: ['AI disabled by --no-ai'],
+        outcome: {
+          kind: 'no-changes',
+          version: '2.0.3',
+          date: '2026-11-20',
+          excludedChanges: excluded,
+        },
+      })),
+      finalizeChangelogUpdate: jest.fn<
+        ChangelogRunDependencies['finalizeChangelogUpdate']
+      >(() => ({
+        llm: createMockLlmOutput(),
+        updated: 'existing changelog',
+      })),
+    });
+
+    await executeChangelogRun({
+      cli: {
+        ...cli,
+        noAi: true,
+        audience: 'user',
+        dryRun: true,
+        dryRunJsonReport: true,
+      },
+      appConfig,
+      log,
+      deps,
+    });
+
+    expect(deps.writeChangelog).not.toHaveBeenCalled();
+    expect(deps.createPR).not.toHaveBeenCalled();
+
+    const jsonLogCall = log.mock.calls.find((call) => {
+      try {
+        const parsed = JSON.parse(call[0]);
+        return parsed && typeof parsed === 'object' && 'outcome' in parsed;
+      } catch {
+        return false;
+      }
+    });
+
+    expect(jsonLogCall).toBeDefined();
+    const parsedReport = JSON.parse(jsonLogCall![0]);
+    expect(parsedReport.outcome.kind).toBe('no-changes');
+    expect(parsedReport.outcome.excludedChanges).toHaveLength(2);
+    expect(parsedReport.outcome.excludedChanges).toEqual(excluded);
+    expect(
+      parsedReport.outcome.excludedChanges.every(
+        (entry: { reason: string; detail?: string }) =>
+          entry.reason === 'filtered' && entry.detail === 'audience:user',
+      ),
+    ).toBe(true);
+  });
+
   test('normal mode skips writing changelog and PR creation for empty releases', async () => {
     const log = jest.fn<(message: string) => void>();
     const deps = createChangelogRunDeps({
