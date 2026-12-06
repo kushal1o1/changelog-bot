@@ -4,7 +4,9 @@ import {
   SECTION_BREAKING_CHANGES,
   SECTION_CHANGED,
   SECTION_CHORE,
+  SECTION_DOCS,
   SECTION_FIXED,
+  SECTION_TEST,
 } from '@/constants/changelog.js';
 import {
   ReleaseValidationError,
@@ -15,7 +17,11 @@ import {
   describeNoChanges,
   filterReleaseDraftByAudience,
 } from '@/utils/audience-filter.js';
-import type { ReleaseChange, ReleaseDraft } from '@/types/release.js';
+import type {
+  ExcludedReleaseChange,
+  ReleaseChange,
+  ReleaseDraft,
+} from '@/types/release.js';
 import type { CategoryAssignments } from '@/types/changelog.js';
 
 function createChange(id: ReleaseChange['id']): ReleaseChange {
@@ -133,6 +139,78 @@ describe('filterReleaseDraftByAudience', () => {
     const result = filterReleaseDraftByAudience(draft, 'user');
 
     expect(() => validateReleaseResult(result)).not.toThrow();
+  });
+
+  test('appends audience exclusions after existing duplicate and collapsed ones', () => {
+    // User-visible and maintenance changes interleaved, so order is meaningful.
+    const changes = [
+      createChange('pr:11'),
+      createChange('pr:10'),
+      createChange('pr:13'),
+      createChange('pr:12'),
+      createChange('pr:15'),
+      createChange('pr:14'),
+    ];
+    const duplicate = createChange('commit:abc1234');
+    const collapsed = createChange('pr:10:c1');
+    const existingExclusions: ExcludedReleaseChange[] = [
+      { change: duplicate, reason: 'duplicate' },
+      { change: collapsed, reason: 'collapsed-into-pr', detail: '#10' },
+    ];
+    const draft: ReleaseDraft = {
+      ...createDraft(changes, {
+        'pr:11': SECTION_CHORE,
+        'pr:10': SECTION_ADDED,
+        'pr:13': SECTION_DOCS,
+        'pr:12': SECTION_FIXED,
+        'pr:15': SECTION_TEST,
+        'pr:14': SECTION_CHANGED,
+      }),
+      excludedChanges: existingExclusions,
+      sourceChanges: [
+        changes[0],
+        duplicate,
+        changes[1],
+        collapsed,
+        ...changes.slice(2),
+      ],
+    };
+    const existingBefore = structuredClone(existingExclusions);
+
+    expect(() => validateReleaseResult(draft)).not.toThrow();
+
+    const result = filterReleaseDraftByAudience(draft, 'user');
+
+    expect(result.changes.map((change) => change.id)).toEqual([
+      'pr:10',
+      'pr:12',
+      'pr:14',
+    ]);
+    expect(result.excludedChanges).toStrictEqual([
+      { change: duplicate, reason: 'duplicate' },
+      { change: collapsed, reason: 'collapsed-into-pr', detail: '#10' },
+      { change: changes[0], reason: 'filtered', detail: 'audience:user' },
+      { change: changes[2], reason: 'filtered', detail: 'audience:user' },
+      { change: changes[4], reason: 'filtered', detail: 'audience:user' },
+    ]);
+    // The existing records are carried over as they were, and the draft is not changed.
+    expect(result.excludedChanges[0]).toBe(existingExclusions[0]);
+    expect(result.excludedChanges[1]).toBe(existingExclusions[1]);
+    expect(draft.excludedChanges).toStrictEqual(existingBefore);
+
+    // Every source change is either kept or excluded, exactly once.
+    const accountedIds = [
+      ...result.changes.map((change) => change.id),
+      ...result.excludedChanges.map((excluded) => excluded.change.id),
+    ];
+    expect([...accountedIds].sort()).toEqual(
+      draft.sourceChanges.map((change) => change.id).sort(),
+    );
+    expect(validateReleaseResult(result, draft.sourceChanges).kind).toBe(
+      'release',
+    );
+
+    expect(countAudienceExclusions(result.excludedChanges)).toBe(3);
   });
 });
 
