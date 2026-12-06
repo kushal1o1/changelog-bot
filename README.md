@@ -43,7 +43,51 @@ pnpm add -D @nyaomaru/changelog-bot
 pnpm exec changelog-bot --help
 ```
 
-Using it in CI? Jump to [GitHub Actions integration](#github-actions-integration) for drop-in workflow examples.
+Using it in CI? The example below is a read-only dry run. For release, manual, and diagnostic workflows, jump to [GitHub Actions integration](#github-actions-integration).
+
+### Try it in GitHub Actions without an AI key
+
+Copy this workflow to `.github/workflows/changelog-preview.yml`, then run it from the Actions tab. It needs no provider key and makes no repository changes.
+
+```yaml
+name: Preview CHANGELOG
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: necoz-oss/changelog-bot@v0
+        with:
+          release-tag: HEAD
+          release-name: 0.5.0-preview
+          npm-version: 0.13.1
+          no-ai: 'true'
+          dry-run: 'true'
+```
+
+The job log shows the proposed changelog. `dry-run: 'true'` writes no file, pushes no branch, and opens no PR. `no-ai: 'true'` skips provider calls on purpose, even when a key exists, so the output is deterministic.
+
+The example pins `npm-version` to `0.13.1` because the Action's `latest` default can select a newer major CLI. Update that pin when you upgrade the Action.
+
+If you leave out `no-ai` and the selected provider key is missing, the run still produces deterministic output. The fallback reason is reported, and a published PR body notes it. Use `require-provider: 'true'` to fail instead, or `fail-on-llm-error: 'true'` to fail when a provider call fails. See [Fallback behavior](#fallback-behavior-when-ai-is-unavailable) for the full matrix.
+
+To publish instead of preview, remove `dry-run` and pick a destination with `output`. Add a provider key and leave out `no-ai` if you want AI generation.
+
+- `pull-request` (default) opens a PR and needs `contents: write`, `pull-requests: write`, and a `GITHUB_TOKEN` in the step `env`.
+- `file` writes `CHANGELOG.md` in the runner workspace. Add `contents: write` only if a later step commits it.
+- `stdout` exposes the new section as the `release-notes` action output and needs no write permission.
+
+`dry-run` is a preview, not a destination. It cannot be combined with `output: file` or `output: stdout`.
 
 ### Options
 
