@@ -70,11 +70,14 @@ jobs:
         with:
           release-tag: HEAD
           release-name: 0.5.0-preview
+          npm-version: 0.13.1
           no-ai: 'true'
           dry-run: 'true'
 ```
 
 The job log shows the proposed changelog. `dry-run: 'true'` writes no file, pushes no branch, and opens no PR. `no-ai: 'true'` skips provider calls on purpose, even when a key exists, so the output is deterministic.
+
+The example pins `npm-version` to `0.13.1` because the Action's `latest` default can select a newer major CLI. Update that pin when you upgrade the Action.
 
 If you leave out `no-ai` and the selected provider key is missing, the run still produces deterministic output. The fallback reason is reported, and a published PR body notes it. Use `require-provider: 'true'` to fail instead, or `fail-on-llm-error: 'true'` to fail when a provider call fails. See [Fallback behavior](#fallback-behavior-when-ai-is-unavailable) for the full matrix.
 
