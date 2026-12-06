@@ -6,7 +6,11 @@ import {
   SECTION_CHANGED,
 } from '@/constants/changelog.js';
 import type { CategoryAssignments } from '@/types/changelog.js';
-import type { ExcludedReleaseChange, ReleaseDraft } from '@/types/release.js';
+import type {
+  ExcludedReleaseChange,
+  ReleaseChange,
+  ReleaseDraft,
+} from '@/types/release.js';
 import { validateReleaseResult } from '@/utils/release-validation.js';
 
 /** Exclusion detail recorded on changes the `user` audience leaves out. */
@@ -37,25 +41,25 @@ export function filterReleaseDraftByAudience(
     return draft;
   }
 
-  const includedChanges = draft.changes.filter((change) =>
-    USER_VISIBLE_CATEGORIES.has(draft.assignments[change.id]),
-  );
-
-  const filteredChanges = draft.changes.filter(
-    (change) => !USER_VISIBLE_CATEGORIES.has(draft.assignments[change.id]),
-  );
-
+  // WHY: One pass keeps the audience check in a single place, so the included
+  // and excluded lists cannot drift apart as the policy changes.
+  const includedChanges: ReleaseChange[] = [];
+  const filteredExclusions: ExcludedReleaseChange[] = [];
   const assignments = {} as CategoryAssignments;
 
-  for (const change of includedChanges) {
-    assignments[change.id] = draft.assignments[change.id];
+  for (const change of draft.changes) {
+    const category = draft.assignments[change.id];
+    if (USER_VISIBLE_CATEGORIES.has(category)) {
+      includedChanges.push(change);
+      assignments[change.id] = category;
+      continue;
+    }
+    filteredExclusions.push({
+      change,
+      reason: 'filtered',
+      detail: AUDIENCE_USER_EXCLUSION_DETAIL,
+    });
   }
-
-  const filteredExclusions = filteredChanges.map((change) => ({
-    change,
-    reason: 'filtered' as const,
-    detail: AUDIENCE_USER_EXCLUSION_DETAIL,
-  }));
 
   return {
     ...draft,
