@@ -852,6 +852,36 @@ Notes
 - Duplicate version heading: the changelog already contains that release. Use a different `release-name` or edit the existing section intentionally.
 - Push or PR targets the wrong branch: set `base-branch` / `base_branch` to the branch that should receive the changelog PR.
 
+### Empty or filtered changelog
+
+`No changes found in release range (v1.2.3)` in a dry run, or `No changes found for release v1.2.3; skipping PR creation.` when publishing, means the range had no changes to render. If no commits appear in the range, check that `release-tag` and the previous release tag resolve to the range you expect. In GitHub Actions, use `actions/checkout` with `fetch-depth: 0` so tags and older commits are present.
+
+If the range does contain commits, the audience can be the reason. `--audience user` drops maintenance categories such as Docs, Test, Chore, and Reverted. When that removes every change, the message names the audience and counts what it left out:
+
+```text
+No user-facing changes found in release range (v2.0.3): 2 changes were left out by --audience user
+```
+
+Outside a dry run, the scope becomes `for release vX.Y.Z` and the message ends with `; skipping PR creation.`, `; skipping file update.`, or `; nothing to output.` depending on `--output`.
+
+Compare both audiences with `--dry-run`:
+
+```sh
+pnpm dlx @nyaomaru/changelog-bot \
+  --release-tag HEAD \
+  --release-name 0.1.0-dev \
+  --audience user \
+  --dry-run
+
+pnpm dlx @nyaomaru/changelog-bot \
+  --release-tag HEAD \
+  --release-name 0.1.0-dev \
+  --audience all \
+  --dry-run
+```
+
+`--audience all` shows the categories that `user` filtered out. It does not fix a misclassification; that defect is tracked in [#419](https://github.com/necoz-oss/changelog-bot/issues/419). See [Choose a Changelog audience](#choose-a-changelog-audience) for the category table.
+
 ## Local development setup
 
 If you're contributing to `changelog-bot`, the repo ships a `mise.toml` to pin tool versions and expose handy tasks.
