@@ -13,12 +13,8 @@ export type DryRunPromptCustomizationDiagnostics =
     reason: string;
   };
 
-/** Inputs required to render dry-run execution diagnostics. */
-export type DryRunDiagnosticsInput = {
-  /** Provider selected for the run. */
-  providerName: ProviderName;
-  /** Model configured for the selected provider. */
-  modelName: string;
+/** Fields shared between the diagnostics input and the JSON report. */
+type DryRunDiagnosticsCommon = {
   /** Whether any provider request completed successfully. */
   aiUsed: boolean;
   /** Reasons explaining fallback behavior when provider usage was skipped or failed. */
@@ -33,24 +29,20 @@ export type DryRunDiagnosticsInput = {
   metadata?: MetadataDiagnostics;
 };
 
+/** Inputs required to render dry-run execution diagnostics. */
+export type DryRunDiagnosticsInput = DryRunDiagnosticsCommon & {
+  /** Provider selected for the run. */
+  providerName: ProviderName;
+  /** Model configured for the selected provider. */
+  modelName: string;
+};
+
 /** Machine-readable dry-run report printed when requested by CLI flag. */
-export type DryRunJsonReport = {
+export type DryRunJsonReport = DryRunDiagnosticsCommon & {
   /** Provider selected for the run. */
   provider: ProviderName;
   /** Model configured for the selected provider. */
   model: string;
-  /** Whether any provider request completed successfully. */
-  aiUsed: boolean;
-  /** Reasons explaining fallback behavior when provider usage was skipped or failed. */
-  fallbackReasons: string[];
-  /** Prompt customization diagnostics when customization is in scope. */
-  promptCustomization?: DryRunPromptCustomizationDiagnostics;
-  /** WHY extraction diagnostics when requested. */
-  why?: WhyDiagnostics;
-  /** Validated release outcome when available. */
-  outcome?: ReleaseOutcome;
-  /** Aggregated GitHub metadata lookups diagnostics when lookups were performed. */
-  metadata?: MetadataDiagnostics;
 };
 
 /**
