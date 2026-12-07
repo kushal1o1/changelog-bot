@@ -199,8 +199,9 @@ pnpm dlx @nyaomaru/changelog-bot \
 
 ```
 
-For a practical walkthrough of the available output destinations, see
-[Choosing an output destination](OUTPUT_DESTINATIONS.md).
+For a practical walkthrough of the available output destinations, plus a
+side-by-side comparison of `pull-request`, `file`, `stdout`, `--dry-run`, and
+`--check`, see [Choosing an output destination](OUTPUT_DESTINATIONS.md).
 
 ### Generate changelog for a tagged release
 
