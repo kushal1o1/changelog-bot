@@ -3,7 +3,10 @@ import { BULLET_PREFIX_RE } from '@/constants/markdown.js';
 import { BUMP_OR_UPGRADE_RE, VERSION_FROM_TO_RE } from '@/constants/scoring.js';
 
 const CONVENTIONAL_SCOPE_RE = /^[a-z]+(?:\(([^)]+)\))?!?:/i;
-const DEP_SCOPE_RE = /\bdeps(?:-dev|-prod)?\b|\bdependencies?\b/i;
+// Singular and plural scopes (`dependency`, `dependencies`) plus `deps`,
+// `deps-dev` and `deps-prod`. `\b` also ends a word at `-`, so a hyphenated
+// scope such as `dependency-graph` matches as well.
+const DEP_SCOPE_RE = /\bdeps(?:-dev|-prod)?\b|\bdependenc(?:y|ies)\b/i;
 const DEP_BOT_RE = /\brenovate\b|\bdependabot\b|\bdeps?bot\b/i;
 const DEP_ACTION_RE = /\b(bump|upgrade|update|pin|refresh|lockfile)\b/i;
 const DEP_VERSION_RE = /\bto\s+v?\d+(?:\.\d+){0,3}\b/i;

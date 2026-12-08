@@ -11,6 +11,9 @@ describe('isDependencyUpdateTitle', () => {
       'chore(Deps-Dev): update vite',
       'chore(DEPS-PROD): update express',
       'chore(dependencies): update packages',
+      'CHORE(DEPENDENCY): update lodash',
+      'chore(dependency)!: drop lodash 3 support',
+      'chore(api, dependency): update lodash',
     ])('detects dependency scope in "%s"', (title) => {
       expect(isDependencyUpdateTitle(title)).toBe(true);
     });
@@ -94,6 +97,7 @@ describe('isDependencyUpdateTitle', () => {
   describe('changelog bullet prefixes', () => {
     test.each([
       ['- chore(deps): update lodash', true],
+      ['- chore(dependency): update lodash', true],
       ['- Bump @types/node from 18 to 20', true],
       ['- docs: update README', false],
       ['- chore: update dependency resolver', false],
@@ -101,11 +105,40 @@ describe('isDependencyUpdateTitle', () => {
       expect(isDependencyUpdateTitle(title)).toBe(expected);
     });
   });
-  test('does not recognize the singular dependency scope without a version hint', () => {
-    // Documents current behavior: DEP_SCOPE_RE does not match
-    // the singular "dependency" scope.
+  test('recognizes the singular dependency scope without a version hint', () => {
+    // A dependency scope marks the title on its own. The singular word in
+    // the title body still needs a version hint.
     expect(isDependencyUpdateTitle('chore(dependency): update lodash')).toBe(
+      true,
+    );
+    expect(isDependencyUpdateTitle('chore: update dependency lodash')).toBe(
       false,
     );
+  });
+
+  describe('dependency scope boundary', () => {
+    test.each([
+      'chore(dep): update lodash',
+      'chore(dependent): update lodash',
+      'chore(dependence): update lodash',
+      'chore(dependencie): update lodash',
+      'chore(dependencys): update lodash',
+      'chore(independency): update lodash',
+      'chore(dependencyx): update lodash',
+      'chore(api): update lodash',
+    ])('ignores near-miss or unrelated scope in "%s"', (title) => {
+      expect(isDependencyUpdateTitle(title)).toBe(false);
+    });
+
+    test.each([
+      'chore(dependency-graph): update lodash',
+      'chore(dependencies-graph): update lodash',
+      'chore(deps-tree): update lodash',
+    ])('matches hyphenated dependency scope "%s"', (title) => {
+      // The plural and deps already match a hyphenated scope through the
+      // word boundary, and the singular follows the same rule. Stricter
+      // scope matching can be its own change.
+      expect(isDependencyUpdateTitle(title)).toBe(true);
+    });
   });
 });
