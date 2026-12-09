@@ -114,6 +114,21 @@ export function withoutFencedCode(lines: string[]): string[] {
 }
 
 /**
+ * Flag which lines sit outside fenced code blocks.
+ * @param lines Markdown lines in document order.
+ * @returns One entry per line; true when the line is ordinary Markdown.
+ */
+export function markLinesOutsideFencedCode(lines: string[]): boolean[] {
+  let openFence: OpenCodeFence | undefined;
+  return lines.map((line) => {
+    const fenceStep = trackCodeFence(line, openFence);
+    const inFence = !!openFence || fenceStep.isDelimiter;
+    openFence = fenceStep.openFence;
+    return !inFence;
+  });
+}
+
+/**
  * Filter ordinary Markdown lines while preserving fenced code blocks verbatim.
  * @param lines Markdown lines to filter.
  * @param keep Predicate applied to lines outside fenced code blocks.
