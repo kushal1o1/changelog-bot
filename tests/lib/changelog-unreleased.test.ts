@@ -197,10 +197,17 @@ describe('moving Unreleased entries into the new release', () => {
     );
   });
 
-  test('skips a handwritten bullet that the release already contains', () => {
-    const result = computeWithUnreleased(['### Fixed', '', '- generated fix']);
+  test('keeps a handwritten bullet and its nested lines together', () => {
+    const result = computeWithUnreleased([
+      '### Fixed',
+      '',
+      '- generated fix',
+      '  - Why: handwritten context',
+    ]);
 
-    expect(result.match(/^- generated fix$/gm)).toHaveLength(1);
+    expect(result).toContain(
+      '- generated fix\n  - Why: handwritten context\n- generated fix',
+    );
   });
 
   test('leaves empty category headings under Unreleased', () => {

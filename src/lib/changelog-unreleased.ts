@@ -144,42 +144,30 @@ function findCategoryInsertIndex(
 
 /**
  * Put handwritten lines ahead of the generated lines of a section.
- * WHY: Exact duplicate top-level bullets are skipped so an entry that already
- * appears in the generated section is not listed twice; nothing else is
- * dropped.
+ * WHY: Handwritten lines are kept verbatim, without deduplication, so an entry
+ * and its nested lines are never split apart or dropped.
  */
 function prependHandwrittenLines(
   target: MarkdownSectionBlock,
   handwrittenLines: string[],
 ): void {
   const generatedLines = trimBlankEdges(target.lines);
-  const generatedBullets = new Set(
-    generatedLines
-      .filter((line) => BULLET_PREFIX_RE.test(line))
-      .map((line) => line.trim()),
-  );
-  const uniqueHandwrittenLines = handwrittenLines.filter(
-    (line) =>
-      !BULLET_PREFIX_RE.test(line) || !generatedBullets.has(line.trim()),
-  );
-  if (!uniqueHandwrittenLines.length) return;
   if (!generatedLines.length) {
-    target.lines = ['', ...uniqueHandwrittenLines, ''];
+    target.lines = ['', ...handwrittenLines, ''];
     return;
   }
 
   // WHY: Joining two bullet lists keeps them one list. When the handwritten
   // part ends in anything other than a list line (a code fence, a paragraph),
   // a blank line keeps the generated bullets from running into it.
-  const lastHandwrittenLine =
-    uniqueHandwrittenLines[uniqueHandwrittenLines.length - 1];
+  const lastHandwrittenLine = handwrittenLines[handwrittenLines.length - 1];
   const joinsAsOneList =
-    BULLET_PREFIX_RE.test(uniqueHandwrittenLines[0]) &&
+    BULLET_PREFIX_RE.test(handwrittenLines[0]) &&
     LIST_LINE_RE.test(lastHandwrittenLine) &&
     BULLET_PREFIX_RE.test(generatedLines[0]);
   target.lines = joinsAsOneList
-    ? ['', ...uniqueHandwrittenLines, ...generatedLines, '']
-    : ['', ...uniqueHandwrittenLines, '', ...generatedLines, ''];
+    ? ['', ...handwrittenLines, ...generatedLines, '']
+    : ['', ...handwrittenLines, '', ...generatedLines, ''];
 }
 
 /**
