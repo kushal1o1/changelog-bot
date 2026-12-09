@@ -6,7 +6,9 @@ import {
   insertSection,
   removeAllSections,
   replaceSection,
+  resolveInsertAnchor,
 } from '@/lib/changelog-sections.js';
+import { insertReleaseBelowUnreleased } from '@/lib/changelog-unreleased.js';
 
 /**
  * Compute the next changelog content deterministically from inputs.
@@ -41,7 +43,14 @@ export function computeChangelog(
   if (hasSection(next, version)) {
     next = replaceSection(next, version, newSection);
   } else {
-    next = insertSection(next, insertAfterAnchor, newSection);
+    // WHY: Handwritten Unreleased entries belong to this release (Keep a
+    // Changelog); plain insertion would push them below the new section.
+    const mergedChangelog =
+      resolveInsertAnchor(insertAfterAnchor) === UNRELEASED_ANCHOR
+        ? insertReleaseBelowUnreleased(next, newSection)
+        : null;
+    next =
+      mergedChangelog ?? insertSection(next, insertAfterAnchor, newSection);
   }
 
   next = updateCompareLinks(next, compareLine, unreleasedLine);

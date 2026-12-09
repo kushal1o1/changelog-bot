@@ -4,6 +4,15 @@ import { escapeRegExp } from '@/utils/escape.js';
 import { isUndefined } from '@/utils/is.js';
 
 /**
+ * Resolve the heading a new release section is inserted below.
+ * @param anchor Requested anchor line.
+ * @returns The anchor when it is an H2 heading, otherwise the Unreleased anchor.
+ */
+export function resolveInsertAnchor(anchor: string): string {
+  return /^##\s/.test(anchor) ? anchor : UNRELEASED_ANCHOR;
+}
+
+/**
  * Insert a rendered section below the given anchor heading, or near the top when absent.
  * If `anchor` is not an H2 heading ("## "), it falls back to the conventional
  * Unreleased anchor to avoid placing content under an unintended line.
@@ -17,8 +26,7 @@ export function insertSection(
   anchor: string,
   newSection: string,
 ): string {
-  const isHeading = /^##\s/.test(anchor);
-  const safeAnchor = isHeading ? anchor : UNRELEASED_ANCHOR;
+  const safeAnchor = resolveInsertAnchor(anchor);
 
   // Normalize the new section: trim outer blank lines to avoid piling up
   const normalizedSection = newSection.trim();
@@ -103,9 +111,9 @@ export function hasSection(content: string, version: string): boolean {
 // which differ only in the flags they pass.
 function buildVersionSectionRegExp(version: string, flags: string): RegExp {
   return new RegExp(
-`^##\\s*\\[v${escapeRegExp(
-  version,
-)}\\][^\\n]*\\n[\\s\\S]*?(?=^##\\s*\\[|(?![\\s\\S]))`,
+    `^##\\s*\\[v${escapeRegExp(
+      version,
+    )}\\][^\\n]*\\n[\\s\\S]*?(?=^##\\s*\\[|(?![\\s\\S]))`,
     flags,
   );
 }
