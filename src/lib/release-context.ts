@@ -3,6 +3,8 @@ import {
   tryDetectPrevTag,
   firstCommit,
   dateForRef,
+  run,
+  tryRun,
 } from '@/lib/git.js';
 import { readChangelog } from '@/lib/changelog.js';
 import type { CliOptions } from '@/schema/cli.js';
@@ -27,6 +29,8 @@ export type ReleasePlan = {
   changelogPath: string;
   /** Git ref that identifies the current release. */
   releaseRef: string;
+  /** Stable endpoint used for the release range when the selected ref is HEAD. */
+  compareRef?: string;
   /** Release version without the leading `v`. */
   version: string;
   /** Previous ref used for compare links and commit ranges. */
@@ -59,11 +63,32 @@ export function resolveReleasePlan(
   const version = cli.releaseName
     ? normalizeReleaseName(cli.releaseName)
     : versionFromRef(releaseRef);
+  let compareRef: string | undefined;
+  if (releaseRef === HEAD_REF) {
+    const commitSha = run(
+      ['rev-parse', '--verify', 'HEAD^{commit}'],
+      cli.repoPath,
+    );
+    // WHY: Only use a version tag when it resolves to the exact selected commit.
+    compareRef =
+      [`v${version}`, version].find((versionTag) => {
+        const tagSha = tryRun(
+          [
+            'rev-parse',
+            '--verify',
+            '--quiet',
+            `refs/tags/${versionTag}^{commit}`,
+          ],
+          cli.repoPath,
+        );
+        return tagSha === commitSha;
+      }) ?? commitSha;
+  }
   const prevRef =
-    tryDetectPrevTag(releaseRef, cli.repoPath, version) ||
+    tryDetectPrevTag(compareRef ?? releaseRef, cli.repoPath, version) ||
     firstCommit(cli.repoPath);
   const date =
-    dateForRef(releaseRef, cli.repoPath) ||
+    dateForRef(compareRef ?? releaseRef, cli.repoPath) ||
     new Date().toISOString().slice(0, DATE_YYYY_MM_DD_LEN);
 
   return {
@@ -72,6 +97,7 @@ export function resolveReleasePlan(
     repoPath: cli.repoPath,
     changelogPath: cli.changelogPath,
     releaseRef,
+    ...(compareRef ? { compareRef } : {}),
     version,
     prevRef,
     date,

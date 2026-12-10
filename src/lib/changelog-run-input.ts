@@ -81,12 +81,13 @@ export async function resolveChangelogRunInput({
   const { owner, repo, repoPath, changelogPath, releaseRef, version, prevRef } =
     releasePlan;
 
-  const mergedPullRequests = deps.gitMergedPRs(prevRef, releaseRef, repoPath);
+  const rangeRef = releasePlan.compareRef ?? releaseRef;
+  const mergedPullRequests = deps.gitMergedPRs(prevRef, rangeRef, repoPath);
   const existingChangelog = deps.prepareExistingChangelog(
     changelogPath,
     version,
   );
-  const commitList = deps.commitsInRange(prevRef, releaseRef, repoPath);
+  const commitList = deps.commitsInRange(prevRef, rangeRef, repoPath);
   const { token, hasProviderKey } = await deps.resolveRunCredentials(
     provider.name,
     owner,

@@ -4,7 +4,7 @@ import { postprocessSection } from '@/utils/section-postprocess.js';
 import { sanitizeLLMOutput } from '@/utils/sanitize.js';
 import { FULL_CHANGELOG_RE } from '@/constants/release.js';
 import { filterOutsideFencedCode } from '@/utils/release-markdown.js';
-import { extractFullChangelog } from '@/utils/release-notes.js';
+import { escapeRegExp } from '@/utils/escape.js';
 
 type TitleToPrMap = Record<string, number>;
 
@@ -41,9 +41,12 @@ function ensureCompareLineInSection(
   version: string,
   compareLine: string,
 ): string {
-  const compareReference = `[v${version}]:`;
-  if (sectionMarkdown.includes(compareReference)) return sectionMarkdown;
-  return `${sectionMarkdown}\n${compareLine}`;
+  const referencePattern = new RegExp(`^\\s*\\[v${escapeRegExp(version)}\\]:`);
+  const cleaned = filterOutsideFencedCode(
+    sectionMarkdown.split(/\r?\n/),
+    (line) => !referencePattern.test(line),
+  ).join('\n');
+  return `${cleaned.trimEnd()}\n${compareLine}`;
 }
 
 function ensureFullChangelogLine(
@@ -53,17 +56,10 @@ function ensureFullChangelogLine(
   prevRef: string,
   releaseRef: string,
 ): string {
-  let hasValidLink = false;
   const cleanedSection = filterOutsideFencedCode(
     sectionMarkdown.split(/\r?\n/),
-    (line) => {
-      if (!FULL_CHANGELOG_RE.test(line)) return true;
-      if (!extractFullChangelog(line, { owner, repo })) return false;
-      hasValidLink = true;
-      return true;
-    },
+    (line) => !FULL_CHANGELOG_RE.test(line),
   ).join('\n');
-  if (hasValidLink) return cleanedSection;
 
   const fullChangelogUrl = `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(
     prevRef,
@@ -103,7 +99,7 @@ export function finalizeChangelogUpdate(
   finalizedLlm.new_section_markdown = ensureCompareLineInSection(
     finalizedLlm.new_section_markdown,
     version,
-    finalizedLlm.compare_link_line ?? compareLine,
+    compareLine,
   );
   finalizedLlm.new_section_markdown = ensureFullChangelogLine(
     finalizedLlm.new_section_markdown,
@@ -118,7 +114,7 @@ export function finalizeChangelogUpdate(
     newSection: finalizedLlm.new_section_markdown,
     insertAfterAnchor: finalizedLlm.insert_after_anchor!,
     compareLine: undefined,
-    unreleasedLine: finalizedLlm.unreleased_compare_update ?? unreleasedLine,
+    unreleasedLine,
   });
 
   return {

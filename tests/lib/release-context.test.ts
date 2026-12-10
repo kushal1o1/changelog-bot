@@ -13,6 +13,8 @@ await jest.unstable_mockModule('@/lib/git.js', () => ({
   tryDetectPrevTag,
   firstCommit,
   dateForRef,
+  run: jest.fn(),
+  tryRun: jest.fn(),
 }));
 
 await jest.unstable_mockModule('@/lib/changelog.js', () => ({

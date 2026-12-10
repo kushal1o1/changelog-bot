@@ -146,10 +146,40 @@ describe('previous release tag with a floating major tag', () => {
   test('HEAD with an explicit release name uses that version to pick the base', () => {
     executeGit(repositoryPath, ['checkout', '-q', 'v0.13.0']);
     try {
-      expect(planFor(repositoryPath, 'HEAD', '0.13.0').prevRef).toBe('v0.12.0');
+      const plan = planFor(repositoryPath, 'HEAD', '0.13.0');
+      expect(plan.prevRef).toBe('v0.12.0');
+      expect(plan.compareRef).toBe('v0.13.0');
     } finally {
       executeGit(repositoryPath, ['checkout', '-q', 'main']);
     }
+  });
+});
+
+describe('stable HEAD comparison endpoint', () => {
+  let repositoryPath: string;
+  beforeAll(() => {
+    repositoryPath = createRepository();
+    commit(repositoryPath, 'feat: first');
+    tag(repositoryPath, 'v1.0.0');
+    commit(repositoryPath, 'feat: release');
+  });
+  afterAll(() => rmSync(repositoryPath, { recursive: true, force: true }));
+
+  test('uses the captured SHA for missing or mismatched tags, even after another commit', () => {
+    const sha = executeGit(repositoryPath, ['rev-parse', 'HEAD']);
+    executeGit(repositoryPath, ['tag', 'v1.1.0', 'v1.0.0']);
+    const mismatched = planFor(repositoryPath, 'HEAD', '1.1.0');
+    const missing = planFor(repositoryPath, 'HEAD', '1.2.0');
+    expect(mismatched.compareRef).toBe(sha);
+    expect(missing.compareRef).toBe(sha);
+    commit(repositoryPath, 'feat: later');
+    expect(
+      commitsInRange(
+        mismatched.prevRef,
+        mismatched.compareRef,
+        repositoryPath,
+      ).map((item) => item.subject),
+    ).toEqual(['feat: release']);
   });
 });
 
