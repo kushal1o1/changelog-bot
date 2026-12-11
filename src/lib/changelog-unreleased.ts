@@ -3,11 +3,11 @@ import {
   SECTION_ORDER,
   UNRELEASED_ANCHOR,
 } from '@/constants/changelog.js';
+import { BULLET_PREFIX_RE } from '@/constants/markdown.js';
 import {
-  BULLET_PREFIX_RE,
-  LINK_REFERENCE_DEFINITION_RE,
-} from '@/constants/markdown.js';
-import { FULL_CHANGELOG_RE } from '@/constants/release.js';
+  splitTrailingReferences,
+  trimBlankEdges,
+} from '@/utils/markdown-lines.js';
 import {
   hasMeaningfulMarkdownContent,
   parseMarkdownSectionName,
@@ -26,50 +26,11 @@ const SECTION_ORDER_INDEX = new Map(
   SECTION_ORDER.map((sectionName, index) => [sectionName.toLowerCase(), index]),
 );
 
-/** Lines of a block split into content and its trailing reference lines. */
-type TrailingReferenceSplit = {
-  /** Lines before the trailing reference block. */
-  body: string[];
-  /** Trailing blank, link-reference, and Full Changelog lines. */
-  references: string[];
-};
-
 function isUnreleasedAnchorLine(line: string): boolean {
   return (
     line.replace(TRAILING_CARRIAGE_RETURN_RE, '').trimEnd() ===
     UNRELEASED_ANCHOR
   );
-}
-
-function trimBlankEdges(lines: string[]): string[] {
-  let start = 0;
-  let end = lines.length;
-  while (start < end && !lines[start].trim()) start += 1;
-  while (end > start && !lines[end - 1].trim()) end -= 1;
-  return lines.slice(start, end);
-}
-
-/**
- * Split trailing link-reference and Full Changelog lines off a block.
- * WHY: Compare links sit at the end of a release section (and at the end of
- * the file when Unreleased is the last section). They must stay last, so
- * merged entries are placed above them rather than after them.
- */
-function splitTrailingReferences(lines: string[]): TrailingReferenceSplit {
-  let referenceStart = lines.length;
-  while (referenceStart > 0) {
-    const line = lines[referenceStart - 1];
-    const isReferenceLine =
-      !line.trim() ||
-      LINK_REFERENCE_DEFINITION_RE.test(line) ||
-      FULL_CHANGELOG_RE.test(line);
-    if (!isReferenceLine) break;
-    referenceStart -= 1;
-  }
-  return {
-    body: lines.slice(0, referenceStart),
-    references: lines.slice(referenceStart),
-  };
 }
 
 /**
