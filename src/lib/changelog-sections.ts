@@ -77,14 +77,20 @@ export function insertSection(
 }
 
 /**
- * Detect duplicate version link labels like "[v1.2.3]" within the content.
+ * Detect duplicate release headings like "## [v1.2.3]" within the content.
+ * WHY: Count H2 headings only. The compare-link definition "[v1.2.3]: ..."
+ * repeats the label, so counting every label treated a single release as a
+ * duplicate and removed it.
  * @param content Changelog text to scan.
  * @param version Semantic version string without leading "v".
- * @returns True when the link label appears more than once.
+ * @returns True when the version heading appears more than once.
  */
 export function hasDuplicateVersion(content: string, version: string): boolean {
-  const regExp = new RegExp(`\\[v${escapeRegExp(version)}\\]`, 'g');
-  return (content.match(regExp) ?? []).length > 1;
+  const headingRegExp = new RegExp(
+    `^##[ \\t]+\\[v${escapeRegExp(version)}\\](?=[ \\t\\r]|$)`,
+    'gm',
+  );
+  return [...content.matchAll(headingRegExp)].length > 1;
 }
 
 /**

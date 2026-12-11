@@ -76,6 +76,37 @@ test('removes duplicates before applying new section', () => {
   expect(out.includes('- only once')).toBe(true);
 });
 
+test('regenerating an older version with a compare link keeps its position', () => {
+  const current = [
+    '# Changelog',
+    '',
+    '## [Unreleased]',
+    '',
+    '## [v1.2.0] - 2026-12-01',
+    '- newer',
+    '',
+    '## [v1.1.0] - 2026-11-01',
+    '- older',
+    '',
+    '[v1.1.0]: https://github.com/owner/repo/compare/v1.0.0...v1.1.0',
+    '',
+  ].join('\n');
+
+  const out = computeChangelog(current, {
+    version: '1.1.0',
+    newSection: '## [v1.1.0] - 2026-11-01\n- older regenerated',
+    insertAfterAnchor: '## [Unreleased]',
+  });
+
+  expect(out.match(/^## .+$/gm)).toEqual([
+    '## [Unreleased]',
+    '## [v1.2.0] - 2026-12-01',
+    '## [v1.1.0] - 2026-11-01',
+  ]);
+  expect(out).toContain('- older regenerated');
+  expect(out).not.toContain('- older\n');
+});
+
 test('compare link append and unreleased update', () => {
   const current = [
     '# Changelog',
