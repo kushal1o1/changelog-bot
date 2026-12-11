@@ -3,6 +3,7 @@ import {
   executeChangelogRun,
   type ChangelogRunDependencies,
 } from '@/lib/changelog-run.js';
+import { finalizeChangelogUpdate } from '@/lib/changelog-update.js';
 import { buildReleaseDraft } from '@/utils/release-draft.js';
 import { runWhyExtraction } from '@/lib/why-extraction.js';
 import { validateReleaseResult } from '@/utils/release-validation.js';
@@ -93,6 +94,89 @@ describe('executeChangelogRun', () => {
         },
       }),
     );
+  });
+
+  test('uses the captured release boundary throughout HEAD changelog generation', async () => {
+    const writeChangelog = jest.fn<(path: string, content: string) => void>();
+    const existingChangelog = [
+      '# Changelog',
+      '',
+      '## [Unreleased]',
+      '',
+      '[Unreleased]: https://github.com/owner/repo/compare/v1.0.0...HEAD',
+    ].join('\n');
+    const deps = createChangelogRunDeps({
+      resolveReleasePlan: jest.fn(() =>
+        createMockReleasePlan({
+          owner: 'owner',
+          releaseRef: 'HEAD',
+          compareRef: 'abc123456789',
+          prevRef: 'v1.0.0',
+          version: '1.1.0',
+        }),
+      ),
+      prepareExistingChangelog: jest.fn(() => existingChangelog),
+      commitsInRange: jest.fn(() => [
+        { sha: 'abc123456789', subject: 'feat: add export support' },
+      ]),
+      currentBranch: jest.fn(() => 'feature/export'),
+      buildChangelogLlmOutput,
+      finalizeChangelogUpdate: jest.fn(finalizeChangelogUpdate),
+      writeChangelog,
+    });
+
+    await executeChangelogRun({
+      cli: createMockCliOptions({
+        releaseTag: 'HEAD',
+        releaseName: '1.1.0',
+        releaseBody: '',
+        noAi: true,
+        dryRun: false,
+        output: 'file',
+      }),
+      appConfig,
+      log: jest.fn(),
+      deps,
+    });
+
+    expect(deps.gitMergedPRs).toHaveBeenCalledWith(
+      'v1.0.0',
+      'abc123456789',
+      expect.any(String),
+    );
+    expect(deps.commitsInRange).toHaveBeenCalledWith(
+      'v1.0.0',
+      'abc123456789',
+      expect.any(String),
+    );
+    expect(deps.fetchPullRequestsForBranch).toHaveBeenCalledWith(
+      'owner',
+      'repo',
+      'feature/export',
+      undefined,
+      'https://api.github.com',
+    );
+    expect(deps.finalizeChangelogUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prevRef: 'v1.0.0',
+        releaseRef: 'abc123456789',
+        version: '1.1.0',
+      }),
+    );
+
+    expect(writeChangelog).toHaveBeenCalledTimes(1);
+    const lines = writeChangelog.mock.calls[0][1].split('\n');
+    const releaseCompareUrl =
+      'https://github.com/owner/repo/compare/v1.0.0...abc123456789';
+    expect(lines.filter((line) => line.startsWith('[v1.1.0]:'))).toEqual([
+      `[v1.1.0]: ${releaseCompareUrl}`,
+    ]);
+    expect(
+      lines.filter((line) => line.startsWith('**Full Changelog**:')),
+    ).toEqual([`**Full Changelog**: ${releaseCompareUrl}`]);
+    expect(lines.filter((line) => line.startsWith('[Unreleased]:'))).toEqual([
+      '[Unreleased]: https://github.com/owner/repo/compare/abc123456789...HEAD',
+    ]);
   });
 
   test('dry-run orchestrates changelog generation without writing or creating a PR', async () => {

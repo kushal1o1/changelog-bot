@@ -205,6 +205,14 @@ side-by-side comparison of `pull-request`, `file`, `stdout`, `--dry-run`, and
 
 ### Generate changelog for a tagged release
 
+For a local pre-tag preview, run with `--release-tag HEAD --release-name x.y.z
+--dry-run`. The version link uses a matching local version tag if it points to
+HEAD; otherwise it uses the captured commit SHA. Push that commit to GitHub
+before expecting the SHA comparison URL to work. A tag pointing at another
+commit is never substituted. The Unreleased comparison continues to end at HEAD.
+
+After creating and pushing the release tag, generate with that tag explicitly:
+
 ```sh
 pnpm dlx @nyaomaru/changelog-bot \
  --release-tag vx.y.z \

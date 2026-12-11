@@ -107,7 +107,7 @@ export async function executeChangelogRun(params: {
     repo,
     version,
     prevRef,
-    releaseRef,
+    releaseRef: releasePlan.compareRef ?? releaseRef,
     existingChangelog,
     titleToPr,
     token,
@@ -134,7 +134,10 @@ export async function executeChangelogRun(params: {
     // current even when prepareExistingChangelog normalized its bottom link.
     if (
       checkResult.status !== 'in-sync' &&
-      !(checkResult.status === 'out-of-date' && llmOutput.outcome?.kind === 'no-changes')
+      !(
+        checkResult.status === 'out-of-date' &&
+        llmOutput.outcome?.kind === 'no-changes'
+      )
     ) {
       throw new ChangelogDriftError(formatChangelogCheckFailure(checkResult));
     }
