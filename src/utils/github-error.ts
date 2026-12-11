@@ -1,5 +1,6 @@
 import { SHORT_COMMIT_SHA_LENGTH } from '@/constants/git.js';
 import type { MetadataLookupFailure } from '@/types/github.js';
+import { HttpError } from '@/types/http.js';
 import {
   isError,
   isNumber,
@@ -50,7 +51,15 @@ function extractRetryAfterSeconds(errorCandidate: unknown): number | undefined {
     const bodyCandidate = errorCandidate.body;
     const bodyRetryAfter =
       bodyCandidate.retry_after ?? bodyCandidate.retryAfter;
-    return parsePositiveNumber(bodyRetryAfter);
+    const parsedBody = parsePositiveNumber(bodyRetryAfter);
+    if (parsedBody !== undefined) return parsedBody;
+  }
+
+  if (
+    isRecord(errorCandidate.response) &&
+    isRecord(errorCandidate.response.headers)
+  ) {
+    return parsePositiveNumber(errorCandidate.response.headers['retry-after']);
   }
 
   return undefined;
@@ -83,12 +92,21 @@ export function classifyGithubError(
   caughtError: unknown,
   fallbackContext = 'GitHub metadata lookup',
 ): MetadataLookupFailure {
+  if (caughtError instanceof HttpError) {
+    if (caughtError.category === 'invalid-response') {
+      return { status: 'invalid-response', message: caughtError.message };
+    }
+    if (
+      caughtError.category === 'network' ||
+      caughtError.category === 'timeout'
+    ) {
+      return { status: 'network-error', message: caughtError.message };
+    }
+  }
+
   const statusCode = extractHttpStatus(caughtError);
 
   if (statusCode !== undefined) {
-    const errorMessage = extractErrorMessage(caughtError);
-    const retryAfterSeconds = extractRetryAfterSeconds(caughtError);
-
     if (statusCode === 404) {
       return {
         status: 'not-found',
@@ -100,7 +118,7 @@ export function classifyGithubError(
     if (statusCode === 401) {
       return {
         status: 'unauthenticated',
-        message: `GitHub token unauthenticated (401): ${errorMessage}`,
+        message: 'GitHub token unauthenticated (401)',
         statusCode: 401,
       };
     }
@@ -112,34 +130,34 @@ export function classifyGithubError(
         isString(caughtError.body.message)
           ? caughtError.body.message
           : '';
-      const lowerCombinedMessage =
-        `${errorMessage} ${bodyMessage}`.toLowerCase();
-
-      // WHY: GitHub returns 403 for rate-limit breaches (both primary and secondary),
-      // distinguishable from permission errors by message content in the status text or body.
+      // The transport classifies real responses. Keep interpreting legacy
+      // error objects for callers that supply a status and message themselves.
       const isRateLimit =
         statusCode === 429 ||
-        lowerCombinedMessage.includes('rate limit') ||
-        lowerCombinedMessage.includes('secondary rate');
+        (caughtError instanceof HttpError
+          ? caughtError.category === 'rate-limited'
+          : /rate limit|secondary rate/i.test(
+              extractErrorMessage(caughtError),
+            ) || /rate limit|secondary rate/i.test(bodyMessage));
 
       if (isRateLimit) {
         return {
           status: 'rate-limited',
-          message: `GitHub API rate limit exceeded: ${errorMessage}`,
+          message: 'GitHub API rate limit exceeded',
           statusCode,
-          retryAfter: retryAfterSeconds,
+          retryAfter: extractRetryAfterSeconds(caughtError),
         };
       }
       return {
         status: 'unauthenticated',
-        message: `GitHub API forbidden (403): ${errorMessage}`,
+        message: 'GitHub API forbidden (403)',
         statusCode: 403,
       };
     }
 
     return {
       status: 'network-error',
-      message: `HTTP ${statusCode}: ${errorMessage}`,
+      message: `GitHub API request failed (HTTP ${statusCode})`,
       statusCode,
     };
   }
@@ -161,7 +179,7 @@ export function classifyGithubError(
   ) {
     return {
       status: 'invalid-response',
-      message: `Invalid response schema: ${rawMessage}`,
+      message: 'Invalid response schema from GitHub API',
     };
   }
 
@@ -172,14 +190,14 @@ export function classifyGithubError(
   ) {
     return {
       status: 'rate-limited',
-      message: `GitHub API rate limit exceeded: ${rawMessage}`,
+      message: 'GitHub API rate limit exceeded',
       retryAfter: extractRetryAfterSeconds(caughtError),
     };
   }
 
   return {
     status: 'network-error',
-    message: `Network error: ${rawMessage}`,
+    message: 'GitHub API network request failed',
   };
 }
 

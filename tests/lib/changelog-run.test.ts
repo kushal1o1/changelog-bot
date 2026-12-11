@@ -18,12 +18,101 @@ import {
   unresolvedCustomization,
 } from '../fixtures/changelog-run.js';
 import { buildChangelogLlmOutput } from '@/utils/llm-output.js';
+import { EXIT_LLM } from '@/constants/errors.js';
+import { LlmError, mapErrorToExitCode } from '@/lib/errors.js';
+import { OpenAIProvider } from '@/providers/openai.js';
+import {
+  diagnosticLeakMarkers,
+  unsafeDiagnostic,
+} from '../fixtures/http-diagnostics.js';
 
 const cli = createMockCliOptions();
 const appConfig = createMockAppConfig();
 const provider = createMockProvider();
 
 describe('executeChangelogRun', () => {
+  test.each([
+    { releaseBody: '', operation: 'changelog generation' },
+    {
+      releaseBody: "## What's Changed\n- fix: repair export",
+      operation: 'title classification',
+    },
+  ])(
+    'keeps $operation HTTP details safe in logs, PR content, and strict errors',
+    async ({ releaseBody, operation }) => {
+      const config = { apiKey: 'synthetic-bearer-secret', model: 'gpt-4o' };
+      const fetchMock = jest
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(
+          async () =>
+            new Response(unsafeDiagnostic.repeat(1_000), { status: 401 }),
+        );
+      const options = createMockCliOptions({
+        releaseBody,
+        language: 'en',
+        instructions: undefined,
+        instructionsFile: undefined,
+      });
+      const deps = createChangelogRunDeps({
+        getProviderRuntimeConfig: jest.fn(() => config),
+        providerFactory: jest.fn(() => new OpenAIProvider(config)),
+        resolveRunCredentials: jest.fn(async () => ({
+          token: 'synthetic-github-token',
+          hasProviderKey: true,
+        })),
+        commitsInRange: jest.fn(() => [
+          { sha: 'abcdef1234567890', subject: 'fix: repair export' },
+        ]),
+        buildChangelogLlmOutput,
+      });
+      const log = jest.fn<(message: string) => void>();
+      const message = `OpenAI ${operation} (HTTP 401): authentication or permission denied`;
+
+      try {
+        await executeChangelogRun({
+          cli: { ...options, dryRun: true, dryRunJsonReport: true },
+          appConfig,
+          log,
+          deps,
+        });
+        const logged = log.mock.calls.flat().join('\n');
+        expect(logged).toContain(message);
+        expect(logged).toContain('"aiUsed": false');
+
+        await executeChangelogRun({
+          cli: { ...options, dryRun: false },
+          appConfig,
+          log,
+          deps,
+        });
+        const prBody = jest.mocked(deps.createPR).mock.calls[0]?.[0].body;
+        expect(prBody).toContain(message);
+
+        const strict = executeChangelogRun({
+          cli: { ...options, failOnLlmError: true },
+          appConfig,
+          log,
+          deps,
+        });
+        await expect(strict).rejects.toThrow(LlmError);
+        const failure: unknown = await strict.catch((error: unknown) => error);
+        expect(mapErrorToExitCode(failure)).toBe(EXIT_LLM);
+        expect(failure).toMatchObject({
+          message: expect.stringContaining(message),
+        });
+        expect(failure).not.toHaveProperty('cause');
+        expect(deps.createPR).toHaveBeenCalledTimes(1);
+        for (const marker of diagnosticLeakMarkers) {
+          expect([logged, prBody, String(failure)].join('\n')).not.toContain(
+            marker,
+          );
+        }
+      } finally {
+        fetchMock.mockRestore();
+      }
+    },
+  );
+
   test('uses current branch PR metadata for HEAD releases', async () => {
     const log = jest.fn<(message: string) => void>();
     const branchPullRequest = {

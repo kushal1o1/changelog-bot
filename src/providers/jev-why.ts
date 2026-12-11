@@ -21,6 +21,9 @@ import type {
 } from '@/types/why.js';
 import { combinedWhyCandidateProbability } from '@/utils/why-candidate-probability.js';
 import { isNaN } from '@/utils/is.js';
+import { HttpError } from '@/types/http.js';
+import { buildHttpError } from '@/utils/http.js';
+import { safeJsonParse } from '@/utils/json.js';
 
 const TYPESAFE_SYSTEM_ONE_URL = 'https://api.typesafe.ai/v1/systemone';
 const TYPESAFE_RETRYABLE_STATUS_CODES = new Set([429, 529]);
@@ -28,8 +31,8 @@ const TYPESAFE_MAX_ATTEMPTS = 3;
 const TYPESAFE_RETRY_DELAY_MS = 250;
 const TYPESAFE_MAX_RETRY_AFTER_DELAY_MS = 30_000;
 const TYPESAFE_REQUEST_TIMEOUT_MS = 30_000;
-const TYPESAFE_MAX_ERROR_DETAIL_CHARS = 300;
 const MILLISECONDS_PER_SECOND = 1_000;
+const TYPESAFE_OPERATION = 'TypeSafe WHY extraction';
 
 const JevNoulAnswerSchema = z.object({
   type: z.literal('noul'),
@@ -79,13 +82,6 @@ function confidenceBucket(probability: number): WhyConfidence {
   if (probability >= JEV_HIGH_CONFIDENCE_PROBABILITY) return 'high';
   if (probability >= JEV_MEDIUM_CONFIDENCE_PROBABILITY) return 'medium';
   return 'low';
-}
-
-function readErrorDetail(body: string): string {
-  const normalizedBody = body.replace(/\s+/g, ' ').trim();
-  return normalizedBody
-    ? `: ${normalizedBody.slice(0, TYPESAFE_MAX_ERROR_DETAIL_CHARS)}`
-    : '';
 }
 
 function retryDelay(attempt: number): number {
@@ -205,7 +201,7 @@ export class JevWhyExtractor implements WhyExtractor {
     });
     const parsedResponse = JevSystemOneResponseSchema.safeParse(response);
     if (!parsedResponse.success) {
-      throw new Error('TypeSafe API returned an invalid Jev response');
+      throw new HttpError(TYPESAFE_OPERATION, 'invalid-response');
     }
     this.lastWhyExtractionUsage = {
       inputTokens: parsedResponse.data.usage.input_tokens,
@@ -287,7 +283,15 @@ export class JevWhyExtractor implements WhyExtractor {
       const typeSafeResponse = await this.fetchWithTimeout(body);
       if (typeSafeResponse.response.ok) {
         this.lastWhyExtractionDiagnostics = { retries, throttled };
-        return JSON.parse(await typeSafeResponse.readBody());
+        const parsed = safeJsonParse(await typeSafeResponse.readBody());
+        if (parsed === undefined) {
+          throw new HttpError(
+            TYPESAFE_OPERATION,
+            'invalid-response',
+            typeSafeResponse.response.status,
+          );
+        }
+        return parsed;
       }
 
       if (
@@ -301,9 +305,10 @@ export class JevWhyExtractor implements WhyExtractor {
       );
       if (!retryable || attempt === TYPESAFE_MAX_ATTEMPTS - 1) {
         this.lastWhyExtractionDiagnostics = { retries, throttled };
-        const errorDetail = readErrorDetail(await typeSafeResponse.readBody());
-        throw new Error(
-          `TypeSafe API request failed (${typeSafeResponse.response.status})${errorDetail}`,
+        typeSafeResponse.discardBody();
+        throw await buildHttpError(
+          typeSafeResponse.response,
+          TYPESAFE_OPERATION,
         );
       }
       retries += 1;
@@ -345,14 +350,12 @@ export class JevWhyExtractor implements WhyExtractor {
         readBody: async () => {
           try {
             return await response.text();
-          } catch (error) {
-            if (timedOut) {
-              throw new Error(
-                `TypeSafe API request timed out after ${TYPESAFE_REQUEST_TIMEOUT_MS / MILLISECONDS_PER_SECOND} seconds`,
-                { cause: error },
-              );
-            }
-            throw error;
+          } catch {
+            throw new HttpError(
+              TYPESAFE_OPERATION,
+              timedOut ? 'timeout' : 'network',
+              response.status,
+            );
           } finally {
             clearTimeout(timeout);
           }
@@ -362,15 +365,9 @@ export class JevWhyExtractor implements WhyExtractor {
           clearTimeout(timeout);
         },
       };
-    } catch (error) {
+    } catch {
       clearTimeout(timeout);
-      if (timedOut) {
-        throw new Error(
-          `TypeSafe API request timed out after ${TYPESAFE_REQUEST_TIMEOUT_MS / MILLISECONDS_PER_SECOND} seconds`,
-          { cause: error },
-        );
-      }
-      throw error;
+      throw new HttpError(TYPESAFE_OPERATION, timedOut ? 'timeout' : 'network');
     }
   }
 }

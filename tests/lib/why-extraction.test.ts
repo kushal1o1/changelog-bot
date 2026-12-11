@@ -4,6 +4,7 @@ import { PROVIDER_OPENAI } from '@/constants/provider.js';
 import { runWhyExtraction } from '@/lib/why-extraction.js';
 import type { CliOptions } from '@/schema/cli.js';
 import type { Provider } from '@/types/provider.js';
+import { unsafeDiagnostic } from '../fixtures/http-diagnostics.js';
 
 type FetchPRDetails = typeof import('@/lib/github.js').fetchPRDetails;
 
@@ -99,7 +100,9 @@ describe('runWhyExtraction', () => {
     const selectedProvider = provider();
     jest
       .mocked(selectedProvider.extractWhyNotes)
-      .mockRejectedValue(new Error('invalid schema'));
+      .mockRejectedValue(
+        new Error(unsafeDiagnostic, { cause: new Error(unsafeDiagnostic) }),
+      );
     await expect(
       runWhyExtraction({
         cli: { ...cli, failOnLlmError: true },
@@ -125,7 +128,9 @@ describe('runWhyExtraction', () => {
           },
         })),
       }),
-    ).rejects.toThrow('WHY extraction failed: invalid schema');
+    ).rejects.toThrow(
+      'WHY extraction failed: Provider request or response processing failed',
+    );
   });
 
   test('fetches trusted PR bodies and renders accepted WHY notes', async () => {
@@ -248,7 +253,7 @@ describe('runWhyExtraction', () => {
 
     expect(result.llm.new_section_markdown).not.toContain('  - Why:');
     expect(result.diagnostics.fallbackReasons.join('\n')).toContain(
-      'WHY extraction skipped: provider unavailable',
+      'WHY extraction skipped: Provider request or response processing failed',
     );
     expect(result.diagnostics.aiUsed).toBe(false);
     expect(result.llm.pr_body).toContain('Generated without LLM');

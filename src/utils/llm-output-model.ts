@@ -21,8 +21,11 @@ import {
   appendFallbackNote,
   buildAutoPrBody,
 } from '@/utils/llm-output-common.js';
-import { LlmError } from '@/lib/errors.js';
-import { isError } from '@/utils/is.js';
+import {
+  describeProviderFailure,
+  LlmError,
+  ValidationError,
+} from '@/lib/errors.js';
 
 function buildLogsForLLM(
   commitList: CommitLite[],
@@ -125,13 +128,14 @@ export async function buildOutputFromModelOrFallback(
       activeDraft = reconciled.result;
       fallbackReasons.push(...reconciled.diagnostics);
     } catch (err) {
-      const message = isError(err) ? err.message : String(err);
-      if (failOnLlmError) {
-        throw isError(err)
+      const failure =
+        err instanceof LlmError || err instanceof ValidationError
           ? err
-          : new LlmError(`LLM generation failed: ${message}`);
+          : new LlmError(describeProviderFailure(err));
+      if (failOnLlmError) {
+        throw failure;
       }
-      fallbackReasons.push(`LLM generation failed: ${message}`);
+      fallbackReasons.push(`LLM generation failed: ${failure.message}`);
     }
   }
 

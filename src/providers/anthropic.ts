@@ -6,6 +6,8 @@ import type { WhyExtractionInput, WhyExtractionOutput } from '@/types/why.js';
 import { outputSchema } from '@/utils/output-json-schema.js';
 import { extractJsonObject } from '@/utils/json-extract.js';
 import { postJson } from '@/utils/http.js';
+import { safeJsonParse } from '@/utils/json.js';
+import { HttpError } from '@/types/http.js';
 import { ANTHROPIC_API, ANTHROPIC_VERSION } from '@/constants/anthropic.js';
 import {
   LLM_CLASSIFY_MAX_TOKENS,
@@ -112,7 +114,7 @@ export class AnthropicProvider extends ProviderBase {
         'x-api-key': this.apiKey ?? '',
         'anthropic-version': ANTHROPIC_VERSION,
       },
-      'Anthropic error',
+      'Anthropic changelog generation',
     );
     const outputText = json.content?.[0]?.text ?? '';
     return extractJsonObject<EditorialOutput>(outputText);
@@ -154,7 +156,7 @@ export class AnthropicProvider extends ProviderBase {
             'x-api-key': this.apiKey ?? '',
             'anthropic-version': ANTHROPIC_VERSION,
           },
-          'Anthropic classify error',
+          'Anthropic title classification',
         );
         return extractAnthropicClassificationResponse(json) || '{}';
       },
@@ -196,7 +198,7 @@ export class AnthropicProvider extends ProviderBase {
         'x-api-key': this.apiKey ?? '',
         'anthropic-version': ANTHROPIC_VERSION,
       },
-      'Anthropic WHY extraction error',
+      'Anthropic WHY extraction',
     );
     this.lastWhyExtractionUsage = normalizeWhyExtractionUsage({
       inputTokens: json.usage?.input_tokens,
@@ -204,9 +206,9 @@ export class AnthropicProvider extends ProviderBase {
     });
     this.lastServedModel = json.model;
     const text = extractAnthropicClassificationResponse(json) || '{"items":[]}';
-    const parsed = WhyExtractionOutputSchema.safeParse(JSON.parse(text));
+    const parsed = WhyExtractionOutputSchema.safeParse(safeJsonParse(text));
     if (!parsed.success) {
-      throw new Error('Anthropic WHY extraction output did not match schema');
+      throw new HttpError('Anthropic WHY extraction', 'invalid-response');
     }
     return parsed.data;
   }

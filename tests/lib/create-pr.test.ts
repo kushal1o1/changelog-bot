@@ -26,13 +26,16 @@ await unstableMockModule('node:child_process', () => ({
 
 const pullsCreate = jestGlobal.fn(async () => ({ data: { number: 42 } }));
 const addLabels = jestGlobal.fn(async () => ({}));
+let octokitFetch: typeof fetch;
 await unstableMockModule('octokit', () => ({
   Octokit: class OctokitMock {
     rest = {
       pulls: { create: pullsCreate },
       issues: { addLabels },
     };
-    constructor() {}
+    constructor(options: { request: { fetch: typeof fetch } }) {
+      octokitFetch = options.request.fetch;
+    }
   },
 }));
 
@@ -121,7 +124,11 @@ describe('lib/pr.createPR', () => {
     const warnSpy = jestGlobal
       .spyOn(console, 'warn')
       .mockImplementation(() => undefined);
-    addLabels.mockRejectedValueOnce(new Error('Resource not accessible'));
+    addLabels.mockRejectedValueOnce(
+      Object.assign(new Error('Authorization: Bearer synthetic-label-secret'), {
+        status: 403,
+      }),
+    );
 
     try {
       const prNum = await createPR({
@@ -144,10 +151,120 @@ describe('lib/pr.createPR', () => {
         labels: ['changelog'],
       });
       expect(warnSpy).toHaveBeenCalledWith(
-        'Warning: Failed to apply PR labels: Resource not accessible',
+        'Warning: GitHub PR labeling (HTTP 403): authentication or permission denied',
       );
     } finally {
       warnSpy.mockRestore();
+    }
+  });
+
+  test('bounds upstream error bodies before Octokit parses them', async () => {
+    const response = new Response('::error::synthetic-secret'.repeat(10_000), {
+      status: 422,
+    });
+    const readBody = jestGlobal.spyOn(response, 'text');
+    const fetchMock = jestGlobal
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(response);
+    pullsCreate.mockImplementationOnce(async () => {
+      const safeResponse = await octokitFetch(
+        'https://api.github.com/repos/o/r/pulls',
+      );
+      throw Object.assign(new Error(await safeResponse.text()), {
+        status: safeResponse.status,
+      });
+    });
+    try {
+      const creation = createPR({
+        owner: 'o',
+        repo: 'r',
+        baseBranch: 'main',
+        branchName: 'chore/changelog',
+        title: 'Release notes',
+        body: '',
+        token: 'synthetic-token',
+      });
+      await expect(creation).rejects.toMatchObject({
+        status: 422,
+        message: 'GitHub pull request creation (HTTP 422): request failed',
+      });
+      expect(readBody).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  test.each([
+    ['Too many requests', false],
+    ['You have exceeded a secondary rate limit', true],
+  ])(
+    'forwards only an explicit secondary rate-limit signal for %s',
+    async (message, secondaryLimit) => {
+      const fetchMock = jestGlobal.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json(
+          {
+            message: `${message}. Authorization: Bearer synthetic-label-secret`,
+          },
+          { status: 429, headers: { 'Retry-After': '60' } },
+        ),
+      );
+      try {
+        await createPR({
+          owner: 'o',
+          repo: 'r',
+          baseBranch: 'main',
+          branchName: 'chore/changelog',
+          title: 'Release notes',
+          body: '',
+          token: 'synthetic-token',
+        });
+        const response = await octokitFetch(
+          'https://api.github.com/repos/o/r/pulls',
+        );
+        const diagnostic = await response.text();
+        expect(response.status).toBe(429);
+        expect(response.headers.get('retry-after')).toBe('60');
+        expect(/\bsecondary rate\b/i.test(diagnostic)).toBe(secondaryLimit);
+        expect(diagnostic).not.toContain('synthetic-label-secret');
+      } finally {
+        fetchMock.mockRestore();
+      }
+    },
+  );
+
+  test('reports an Octokit-wrapped fetch failure without a fabricated HTTP status', async () => {
+    const fetchMock = jestGlobal
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(
+        new Error('Authorization: Bearer synthetic-label-secret'),
+      );
+    pullsCreate.mockImplementationOnce(async () => {
+      try {
+        await octokitFetch('https://api.github.com/repos/o/r/pulls');
+      } catch (cause) {
+        throw Object.assign(new Error('request failed', { cause }), {
+          status: 500,
+        });
+      }
+      return { data: { number: 42 } };
+    });
+    try {
+      const creation = createPR({
+        owner: 'o',
+        repo: 'r',
+        baseBranch: 'main',
+        branchName: 'chore/changelog',
+        title: 'Release notes',
+        body: '',
+        token: 'synthetic-token',
+      });
+      await expect(creation).rejects.toMatchObject({
+        status: undefined,
+        message: 'GitHub pull request creation: network request failed',
+      });
+      await expect(creation).rejects.not.toHaveProperty('cause');
+    } finally {
+      fetchMock.mockRestore();
     }
   });
 

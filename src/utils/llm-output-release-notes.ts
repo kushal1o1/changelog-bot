@@ -14,7 +14,7 @@ import {
   fallbackCategoryAssignments,
   IncompleteClassificationError,
 } from '@/providers/classification.js';
-import { LlmError } from '@/lib/errors.js';
+import { describeProviderFailure, LlmError } from '@/lib/errors.js';
 import {
   DEFAULT_PR_LABELS,
   PR_TITLE_PREFIX,
@@ -31,7 +31,7 @@ import {
   buildPrUrl,
   resolvePrFromTitles,
 } from '@/utils/llm-output-common.js';
-import { isError, isInstanceOf } from '@/utils/is.js';
+import { isInstanceOf } from '@/utils/is.js';
 import type {
   ExcludedReleaseChange,
   ReleaseChange,
@@ -230,7 +230,9 @@ export async function buildOutputFromReleaseNotes(
         fallbackReasons.push(...err.result.diagnostics);
         aiUsed = aiUsed || hasProviderKey;
       } else {
-        const message = isError(err) ? err.message : String(err);
+        const message = isIncompleteClassificationError(err)
+          ? 'Provider returned incomplete classification'
+          : describeProviderFailure(err);
         if (failOnLlmError) {
           throw new LlmError(`LLM classification failed: ${message}`);
         }

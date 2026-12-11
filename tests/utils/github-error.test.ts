@@ -1,6 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
 import { z } from 'zod';
-import type { HttpError } from '@/types/http.js';
 import {
   classifyGithubError,
   formatBranchMetadataFallbackReason,
@@ -14,8 +13,11 @@ function createMockHttpError(
   statusCode: number,
   errorMessage: string,
   responseBody: unknown = {},
-): HttpError {
-  const httpError = new Error(errorMessage) as HttpError;
+): Error & { status: number; body?: unknown } {
+  const httpError = new Error(errorMessage) as Error & {
+    status: number;
+    body?: unknown;
+  };
   httpError.status = statusCode;
   httpError.body = responseBody;
   return httpError;
@@ -39,7 +41,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'unauthenticated',
-      message: 'GitHub token unauthenticated (401): Bad credentials',
+      message: 'GitHub token unauthenticated (401)',
       statusCode: 401,
     });
   });
@@ -53,8 +55,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'rate-limited',
-      message:
-        'GitHub API rate limit exceeded: API rate limit exceeded for user',
+      message: 'GitHub API rate limit exceeded',
       statusCode: 403,
       retryAfter: undefined,
     });
@@ -69,8 +70,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'rate-limited',
-      message:
-        'GitHub API rate limit exceeded: You have exceeded a secondary rate limit',
+      message: 'GitHub API rate limit exceeded',
       statusCode: 403,
       retryAfter: undefined,
     });
@@ -85,8 +85,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'unauthenticated',
-      message:
-        'GitHub API forbidden (403): Resource not accessible by integration',
+      message: 'GitHub API forbidden (403)',
       statusCode: 403,
     });
   });
@@ -99,7 +98,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'rate-limited',
-      message: 'GitHub API rate limit exceeded: Too Many Requests',
+      message: 'GitHub API rate limit exceeded',
       statusCode: 429,
       retryAfter: 60,
     });
@@ -111,7 +110,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'network-error',
-      message: 'HTTP 503: Service Unavailable',
+      message: 'GitHub API request failed (HTTP 503)',
       statusCode: 503,
     });
   });
@@ -136,8 +135,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'invalid-response',
-      message:
-        'Invalid response schema: GitHub API failed to parse JSON response',
+      message: 'Invalid response schema from GitHub API',
     });
   });
 
@@ -147,7 +145,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'network-error',
-      message: 'Network error: fetch failed',
+      message: 'GitHub API network request failed',
     });
   });
 
@@ -183,7 +181,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'rate-limited',
-      message: 'GitHub API rate limit exceeded: Forbidden',
+      message: 'GitHub API rate limit exceeded',
       statusCode: 403,
       retryAfter: undefined,
     });
@@ -197,7 +195,7 @@ describe('classifyGithubError', () => {
     };
     expect(classifyGithubError(errorWithStringBodyRetry, 'PR #42')).toEqual({
       status: 'rate-limited',
-      message: 'GitHub API rate limit exceeded: Too Many Requests',
+      message: 'GitHub API rate limit exceeded',
       statusCode: 429,
       retryAfter: 120,
     });
@@ -209,7 +207,7 @@ describe('classifyGithubError', () => {
     };
     expect(classifyGithubError(errorWithDirectRetry, 'PR #42')).toEqual({
       status: 'rate-limited',
-      message: 'GitHub API rate limit exceeded: Too Many Requests',
+      message: 'GitHub API rate limit exceeded',
       statusCode: 429,
       retryAfter: 45,
     });
@@ -221,7 +219,7 @@ describe('classifyGithubError', () => {
 
     expect(failure).toEqual({
       status: 'rate-limited',
-      message: 'GitHub API rate limit exceeded: GitHub API rate limit exceeded',
+      message: 'GitHub API rate limit exceeded',
       retryAfter: undefined,
     });
   });
@@ -402,8 +400,7 @@ describe('formatIssueMetadataFallbackReason', () => {
 });
 
 describe('classifyGithubError retry-after extraction (alternate shapes)', () => {
-  const RATE_LIMIT_MESSAGE =
-    'GitHub API rate limit exceeded: Too Many Requests';
+  const RATE_LIMIT_MESSAGE = 'GitHub API rate limit exceeded';
 
   // Accepted shapes: each must classify as rate-limited with the parsed value.
   test.each([
@@ -641,8 +638,7 @@ describe('classifyGithubError retry-after extraction (alternate shapes)', () => 
       },
       {
         status: 'rate-limited',
-        message:
-          'GitHub API rate limit exceeded: You have exceeded a secondary rate limit',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: 45,
       },
@@ -654,8 +650,7 @@ describe('classifyGithubError retry-after extraction (alternate shapes)', () => 
       }),
       {
         status: 'rate-limited',
-        message:
-          'GitHub API rate limit exceeded: GitHub API rate limit exceeded',
+        message: 'GitHub API rate limit exceeded',
         retryAfter: 10,
       },
     ],
@@ -683,7 +678,7 @@ describe('classifyGithubError retry-after extraction (alternate shapes)', () => 
     );
     expect(failure).toEqual({
       status: 'unauthenticated',
-      message: 'GitHub token unauthenticated (401): Bad credentials',
+      message: 'GitHub token unauthenticated (401)',
       statusCode: 401,
     });
   });
@@ -700,7 +695,7 @@ describe('classifyGithubError retry-after extraction (alternate shapes)', () => 
     );
     expect(failure).toEqual({
       status: 'unauthenticated',
-      message: 'GitHub API forbidden (403): Resource not accessible',
+      message: 'GitHub API forbidden (403)',
       statusCode: 403,
     });
   });
@@ -712,7 +707,7 @@ describe('classifyGithubError retry-after extraction (alternate shapes)', () => 
     );
     expect(failure).toEqual({
       status: 'network-error',
-      message: 'HTTP 503: Service Unavailable',
+      message: 'GitHub API request failed (HTTP 503)',
       statusCode: 503,
     });
   });
@@ -736,8 +731,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       }),
       {
         status: 'unauthenticated',
-        message:
-          'GitHub API forbidden (403): Resource not accessible by integration',
+        message: 'GitHub API forbidden (403)',
         statusCode: 403,
       },
     ],
@@ -748,8 +742,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       }),
       {
         status: 'rate-limited',
-        message:
-          'GitHub API rate limit exceeded: You have exceeded a secondary rate limit',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: undefined,
       },
@@ -762,8 +755,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'unauthenticated',
-        message:
-          'GitHub API forbidden (403): Must have admin rights to Repository',
+        message: 'GitHub API forbidden (403)',
         statusCode: 403,
       },
     ],
@@ -775,8 +767,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'rate-limited',
-        message:
-          'GitHub API rate limit exceeded: API rate limit exceeded for user',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: undefined,
       },
@@ -789,7 +780,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'rate-limited',
-        message: 'GitHub API rate limit exceeded: Too Many Requests',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 429,
         retryAfter: undefined,
       },
@@ -815,7 +806,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
 
       expect(failure).toEqual({
         status: 'rate-limited',
-        message: `GitHub API rate limit exceeded: ${message}`,
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: undefined,
       });
@@ -837,7 +828,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'rate-limited',
-        message: 'GitHub API rate limit exceeded: Forbidden',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: undefined,
       },
@@ -852,8 +843,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'rate-limited',
-        message:
-          'GitHub API rate limit exceeded: API rate limit exceeded for user',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: undefined,
       },
@@ -866,8 +856,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'rate-limited',
-        message:
-          'GitHub API rate limit exceeded: You have exceeded a secondary rate limit',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: undefined,
       },
@@ -882,8 +871,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'unauthenticated',
-        message:
-          'GitHub API forbidden (403): Resource not accessible by integration',
+        message: 'GitHub API forbidden (403)',
         statusCode: 403,
       },
     ],
@@ -895,8 +883,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'unauthenticated',
-        message:
-          'GitHub API forbidden (403): Must have push access to repository',
+        message: 'GitHub API forbidden (403)',
         statusCode: 403,
       },
     ],
@@ -911,7 +898,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'unauthenticated',
-        message: 'GitHub API forbidden (403): Forbidden',
+        message: 'GitHub API forbidden (403)',
         statusCode: 403,
       },
     ],
@@ -927,7 +914,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
       },
       {
         status: 'rate-limited',
-        message: 'GitHub API rate limit exceeded: Forbidden',
+        message: 'GitHub API rate limit exceeded',
         statusCode: 403,
         retryAfter: 90,
       },
@@ -993,8 +980,7 @@ describe('classifyGithubError HTTP 403/429 edge cases', () => {
 
     expect(failure).toEqual({
       status: 'unauthenticated',
-      message:
-        'GitHub API forbidden (403): Resource not accessible by integration',
+      message: 'GitHub API forbidden (403)',
       statusCode: 403,
     });
     expect(failure).not.toHaveProperty('retryAfter');

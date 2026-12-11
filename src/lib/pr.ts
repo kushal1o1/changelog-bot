@@ -6,13 +6,77 @@ import {
   GIT_REMOTE,
 } from '@/constants/git.js';
 import type { CreatePRParams } from '@/types/pr.js';
-import { isError } from '@/utils/is.js';
+import { HttpError } from '@/types/http.js';
+import { classifyGithubError } from '@/utils/github-error.js';
+import { buildHttpError } from '@/utils/http.js';
+import { isRecord } from '@/utils/is.js';
 
 type GitArgs = readonly [string, ...string[]];
 const INVALID_BRANCH_PUNCTUATION = ' ~^:?*[';
 
 function runGit(args: GitArgs): void {
   execFileSync('git', args, EXEC_OPTS);
+}
+
+const fetchForGithubWrite: typeof fetch = async (input, init) => {
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+  } catch {
+    throw new HttpError('GitHub API write', 'network');
+  }
+  if (response.ok) return response;
+
+  // Octokit reads every error body and uses specific rate-limit markers for
+  // throttling. Pass it only fixed messages and validated retry headers.
+  const failure = await buildHttpError(response, 'GitHub API write', {
+    githubRateLimits: true,
+  });
+  if (response.status < 200) throw failure;
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  const primaryLimitReached =
+    failure.category === 'rate-limited' &&
+    response.headers.get('x-ratelimit-remaining') === '0';
+  if (primaryLimitReached) {
+    headers.set('x-ratelimit-remaining', '0');
+    const reset = response.headers.get('x-ratelimit-reset');
+    if (reset && /^\d{1,10}$/.test(reset)) {
+      headers.set('x-ratelimit-reset', reset);
+    }
+  }
+  if (failure.retryAfter !== undefined) {
+    headers.set('retry-after', String(failure.retryAfter));
+  }
+  const message = failure.secondaryRateLimit
+    ? 'GitHub API secondary rate limit exceeded'
+    : failure.message;
+  const body = response.status === 304 ? null : JSON.stringify({ message });
+  return new Response(body, { status: response.status, headers });
+};
+
+function githubWriteError(operation: string, error: unknown): HttpError {
+  // Octokit wraps fetch failures in a synthetic 500. Use the typed cause to
+  // distinguish a network failure from a response that actually returned 500.
+  const failure = classifyGithubError(
+    isRecord(error) && error.cause instanceof HttpError ? error.cause : error,
+  );
+  switch (failure.status) {
+    case 'rate-limited':
+      return new HttpError(
+        operation,
+        'rate-limited',
+        failure.statusCode,
+        failure.retryAfter,
+      );
+    case 'unauthenticated':
+      return new HttpError(operation, 'authentication', failure.statusCode);
+    default:
+      return new HttpError(
+        operation,
+        failure.statusCode === undefined ? 'network' : 'http',
+        failure.statusCode,
+      );
+  }
 }
 
 function hasInvalidBranchChars(branchName: string): boolean {
@@ -92,7 +156,10 @@ export async function createPR(params: CreatePRParams) {
     token,
     changelogEntry,
   } = params;
-  const octokit = new Octokit({ auth: token });
+  const octokit = new Octokit({
+    auth: token,
+    request: { fetch: fetchForGithubWrite },
+  });
   const changelogPath = changelogEntry || DEFAULT_CHANGELOG_FILE;
 
   // WHY: These values originate from CLI/config inputs. Rejecting unsafe branch
@@ -112,14 +179,18 @@ export async function createPR(params: CreatePRParams) {
   ];
   for (const commandArgs of commands) runGit(commandArgs);
 
-  const pullRequest = await octokit.rest.pulls.create({
-    owner,
-    repo,
-    base: baseBranch,
-    head: branchName,
-    title,
-    body,
-  });
+  const pullRequest = await octokit.rest.pulls
+    .create({
+      owner,
+      repo,
+      base: baseBranch,
+      head: branchName,
+      title,
+      body,
+    })
+    .catch((error: unknown) => {
+      throw githubWriteError('GitHub pull request creation', error);
+    });
 
   if (labels?.length) {
     // WHY: Labels are managed via the issues API; PRs are issues under the hood.
@@ -131,9 +202,10 @@ export async function createPR(params: CreatePRParams) {
         issue_number: pullRequest.data.number,
         labels,
       });
-    } catch (err: unknown) {
-      const message = isError(err) ? err.message : String(err);
-      console.warn(`Warning: Failed to apply PR labels: ${message}`);
+    } catch (error) {
+      console.warn(
+        `Warning: ${githubWriteError('GitHub PR labeling', error).message}`,
+      );
     }
   }
   return pullRequest.data.number;

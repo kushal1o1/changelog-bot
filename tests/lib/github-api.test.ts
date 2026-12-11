@@ -76,7 +76,7 @@ describe('lib/github API helpers', () => {
     );
     expect(networkFailure).toEqual({
       status: 'network-error',
-      message: 'Network error: connection timeout',
+      message: 'GitHub API network request failed',
     });
   });
 
