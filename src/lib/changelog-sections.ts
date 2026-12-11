@@ -125,6 +125,20 @@ function buildVersionSectionRegExp(version: string, flags: string): RegExp {
 }
 
 /**
+ * Find every section for a version, from its heading to the next version
+ * heading or end of content.
+ * @param content Changelog text to scan.
+ * @param version Version (no leading "v").
+ * @returns Matching sections in document order.
+ */
+export function findVersionSections(
+  content: string,
+  version: string,
+): string[] {
+  return content.match(buildVersionSectionRegExp(version, 'gm')) ?? [];
+}
+
+/**
  * Replace a specific version section with new content.
  * Section is matched from the heading line until the next version heading or end.
  * @param content Changelog text to modify.
