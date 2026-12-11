@@ -174,6 +174,20 @@ combinations exit with a usage error instead of being ignored.
 In the composite Action and the reusable workflow, set `check: 'true'` to run
 the same drift check.
 
+**Regenerating an existing release**
+
+Handwritten entries under `## [Unreleased]` move into the new release section
+the first time it is generated. Running again for a version that already has a
+section only succeeds when the regenerated content is equivalent; compare
+links, `Full Changelog` lines, and whitespace are ignored. If the content
+differs, for example because the section holds entries moved from Unreleased,
+manual edits, new commits, or AI-generated wording that changed between runs,
+the run fails with a conflict (exit code `65`) and leaves the changelog
+unchanged, instead of overwriting the section. With `--check`, this is reported
+as a conflict, separate from ordinary drift, and `--dry-run` reports it too.
+`--output stdout` never writes the changelog, so it still prints the release
+section. To regenerate such a release, update or remove its section first.
+
 **Output destinations**
 
 <u>Write to a local CHANGELOG.md file:
@@ -500,14 +514,14 @@ Codes `64` and `65` follow the common POSIX `sysexits` convention
 for changelog-bot-specific provider and schema failures. Code `1` is kept for
 unexpected errors that are not yet classified.
 
-| Code | Meaning                   | Typical cause                                                                 |
-| ---- | ------------------------- | ----------------------------------------------------------------------------- |
-| `0`  | Success                   | Changelog was generated, dry-run completed, or `--check` found no drift.      |
-| `1`  | Unexpected error          | Unclassified runtime failure.                                                 |
-| `64` | Usage/configuration error | Invalid CLI/config values, missing repo identity, or missing GitHub auth.     |
-| `65` | Repository/data error     | Invalid repository state, Git data needed for generation, or `--check` drift. |
-| `66` | Provider failure          | LLM generation/classification/WHY extraction failed in strict mode.           |
-| `67` | Output validation failure | Provider output did not match the expected schema after retry.                |
+| Code | Meaning                   | Typical cause                                                                                          |
+| ---- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `0`  | Success                   | Changelog was generated, dry-run completed, or `--check` found no drift.                               |
+| `1`  | Unexpected error          | Unclassified runtime failure.                                                                          |
+| `64` | Usage/configuration error | Invalid CLI/config values, missing repo identity, or missing GitHub auth.                              |
+| `65` | Repository/data error     | Invalid repository state, Git data needed for generation, `--check` drift, or a regeneration conflict. |
+| `66` | Provider failure          | LLM generation/classification/WHY extraction failed in strict mode.                                    |
+| `67` | Output validation failure | Provider output did not match the expected schema after retry.                                         |
 
 The CLI prints the actionable error message to stderr before exiting. Use
 `--dry-run` to preview without requiring GitHub write authentication, or provide
