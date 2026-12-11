@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import { PROVIDER_OPENAI } from '@/constants/provider.js';
 import { finalizeChangelogRunOutput } from '@/lib/changelog-run-output.js';
+import { ChangelogConflictError } from '@/lib/errors.js';
 import type { ChangelogRunDependencies } from '@/lib/changelog-run.js';
 import type { CliOptions } from '@/schema/cli.js';
 import type { LLMOutput } from '@/types/llm.js';
@@ -70,6 +71,7 @@ describe('finalizeChangelogRunOutput', () => {
     >((params) => ({
       llm: params.llm,
       updated: `updated: ${params.llm.new_section_markdown}`,
+      status: 'inserted',
     }));
     const runWhyExtraction = jest.fn<
       ChangelogRunDependencies['runWhyExtraction']
@@ -115,7 +117,11 @@ describe('finalizeChangelogRunOutput', () => {
     const finalizedLlm = { ...initialLlm };
     const finalizeChangelogUpdate = jest.fn<
       ChangelogRunDependencies['finalizeChangelogUpdate']
-    >(() => ({ llm: finalizedLlm, updated: 'updated once' }));
+    >(() => ({
+      llm: finalizedLlm,
+      updated: 'updated once',
+      status: 'inserted',
+    }));
     const runWhyExtraction = jest.fn<
       ChangelogRunDependencies['runWhyExtraction']
     >(async () => ({ llm: finalizedLlm, diagnostics: whyDiagnostics }));
@@ -145,5 +151,69 @@ describe('finalizeChangelogRunOutput', () => {
 
     expect(finalizeChangelogUpdate).toHaveBeenCalledTimes(1);
     expect(result.updatedChangelog).toBe('updated once');
+  });
+  function runWithFinalizer(
+    finalizeChangelogUpdate: ChangelogRunDependencies['finalizeChangelogUpdate'],
+    enrichedLlm: LLMOutput,
+  ) {
+    return finalizeChangelogRunOutput({
+      cli,
+      llm: initialLlm,
+      changelogAiUsed: true,
+      provider,
+      hasProviderKey: true,
+      owner: 'octo',
+      repo: 'repo',
+      prevRef: 'v1.2.2',
+      releaseRef: 'v1.2.3',
+      version: '1.2.3',
+      existingChangelog: 'existing changelog',
+      titleToPr: {},
+      githubApiBase: 'https://api.github.com',
+      deps: {
+        finalizeChangelogUpdate,
+        runWhyExtraction: jest.fn<ChangelogRunDependencies['runWhyExtraction']>(
+          async () => ({ llm: enrichedLlm, diagnostics: whyDiagnostics }),
+        ),
+        fetchPRDetails: jest.fn<ChangelogRunDependencies['fetchPRDetails']>(
+          async () => ({ status: 'not-found', message: 'not found' }),
+        ),
+      },
+    });
+  }
+
+  test('fails with a conflict when the final finalization conflicts', async () => {
+    const finalizeChangelogUpdate = jest.fn<
+      ChangelogRunDependencies['finalizeChangelogUpdate']
+    >((params) => ({
+      llm: params.llm,
+      updated: 'existing changelog',
+      status: 'conflict',
+    }));
+
+    await expect(
+      runWithFinalizer(finalizeChangelogUpdate, initialLlm),
+    ).rejects.toThrow(ChangelogConflictError);
+  });
+
+  test('ignores a conflict from the pass before WHY enrichment', async () => {
+    // WHY: An existing release with WHY notes only matches once the notes are
+    // added again, so the first pass must not fail the run.
+    const enrichedLlm = {
+      ...initialLlm,
+      new_section_markdown: 'generated section\n\nWhy: useful context',
+    };
+    const finalizeChangelogUpdate = jest.fn<
+      ChangelogRunDependencies['finalizeChangelogUpdate']
+    >((params) => ({
+      llm: params.llm,
+      updated: 'existing changelog',
+      status: params.llm === enrichedLlm ? 'unchanged' : 'conflict',
+    }));
+
+    const result = await runWithFinalizer(finalizeChangelogUpdate, enrichedLlm);
+
+    expect(finalizeChangelogUpdate).toHaveBeenCalledTimes(2);
+    expect(result.updatedChangelog).toBe('existing changelog');
   });
 });

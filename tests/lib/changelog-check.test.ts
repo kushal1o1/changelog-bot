@@ -18,7 +18,11 @@ import {
   createMockCliOptions,
   createMockReleasePlan,
 } from '../fixtures/changelog-run.js';
-import { ChangelogDriftError, mapErrorToExitCode } from '@/lib/errors.js';
+import {
+  ChangelogConflictError,
+  ChangelogDriftError,
+  mapErrorToExitCode,
+} from '@/lib/errors.js';
 import { CliOptionsSchema, type CliOptions } from '@/schema/cli.js';
 import { PROVIDER_OPENAI } from '@/constants/provider.js';
 import type { AppConfig } from '@/types/config.js';
@@ -107,6 +111,7 @@ function createCheckDeps(params: {
     finalizeChangelogUpdate: (finalizeParams: { llm: unknown }) => ({
       llm: finalizeParams.llm,
       updated: params.generatedChangelog,
+      status: 'inserted' as const,
     }),
     writeChangelog: (changelogPath: string, content: string) => {
       writes.push({ changelogPath, content });
@@ -389,7 +394,7 @@ describe('changelog check mode with real generation and finalization', () => {
     });
   }
 
-  test('passes on a freshly generated changelog and fails once an entry is edited', async () => {
+  test('passes on a freshly generated changelog and reports a conflict once an entry is edited', async () => {
     const appConfig = createMockAppConfig();
     const temp = createTempChangelog(previousRelease);
 
@@ -435,7 +440,9 @@ describe('changelog check mode with real generation and finalization', () => {
       expect(edited).not.toBe(generated);
       writeFileSync(temp.changelogPath, edited, 'utf8');
 
-      // 4. The same check now reports drift.
+      // 4. The same check now fails. Regenerating would overwrite the hand
+      // edit, so it is reported as an unsafe regeneration conflict rather
+      // than ordinary drift, with the same exit code.
       const driftDeps = createRealRunDeps(temp.changelogPath, {
         writeChangelog: checkWrite,
       });
@@ -449,11 +456,14 @@ describe('changelog check mode with real generation and finalization', () => {
         (caught: unknown) => caught,
       );
 
-      expect(error).toBeInstanceOf(ChangelogDriftError);
+      expect(error).toBeInstanceOf(ChangelogConflictError);
       expect((error as Error).message).toContain(
-        `${temp.changelogPath} is out of date`,
+        'Cannot safely regenerate v1.2.3',
       );
-      expect((error as Error).message).toContain('(edited by hand)');
+      expect((error as Error).message).not.toContain('is out of date');
+      expect(mapErrorToExitCode(error)).toBe(
+        mapErrorToExitCode(new ChangelogDriftError('drift')),
+      );
 
       // 5. Neither check run modified the file or tried to deliver anything.
       expect(readFileSync(temp.changelogPath, 'utf8')).toBe(edited);
@@ -463,6 +473,142 @@ describe('changelog check mode with real generation and finalization', () => {
         expect(deps.ensureGithubTokenRequired).not.toHaveBeenCalled();
         expect(deps.writeStdout).not.toHaveBeenCalled();
       }
+    } finally {
+      rmSync(temp.directory, { recursive: true, force: true });
+    }
+  });
+
+  test('reports a conflict when checking right after an Unreleased migration', async () => {
+    const appConfig = createMockAppConfig();
+    const temp = createTempChangelog(
+      previousRelease.replace(
+        '## [Unreleased]\n',
+        '## [Unreleased]\n\n### Security\n\n- patched CVE-2026-0001\n',
+      ),
+    );
+
+    try {
+      // 1. Release: the handwritten entry moves into v1.2.3.
+      await executeChangelogRun({
+        cli: createReleaseCli(temp.changelogPath, { output: 'file' }),
+        appConfig,
+        log: jest.fn(),
+        deps: createRealRunDeps(temp.changelogPath, { writeChangelog }),
+      });
+
+      const migrated = readFileSync(temp.changelogPath, 'utf8');
+      expect(migrated).toContain('## [v1.2.3]');
+      expect(migrated).toContain('- patched CVE-2026-0001');
+
+      // 2. Check right away: regeneration would drop the handwritten entry,
+      // so the check fails as a conflict, not as ordinary drift.
+      const checkWrite = jest.fn<(path: string, content: string) => void>();
+      const checkDeps = createRealRunDeps(temp.changelogPath, {
+        writeChangelog: checkWrite,
+      });
+      const error = await executeChangelogRun({
+        cli: createReleaseCli(temp.changelogPath, { check: true }),
+        appConfig,
+        log: jest.fn(),
+        deps: checkDeps,
+      }).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+
+      expect(error).toBeInstanceOf(ChangelogConflictError);
+      expect((error as Error).message).toContain('[Unreleased]');
+      expect(readFileSync(temp.changelogPath, 'utf8')).toBe(migrated);
+      expect(checkWrite).not.toHaveBeenCalled();
+      expect(checkDeps.createPR).not.toHaveBeenCalled();
+    } finally {
+      rmSync(temp.directory, { recursive: true, force: true });
+    }
+  });
+
+  test('leaves the file untouched when a release run conflicts', async () => {
+    const appConfig = createMockAppConfig();
+    const temp = createTempChangelog(previousRelease);
+
+    try {
+      await executeChangelogRun({
+        cli: createReleaseCli(temp.changelogPath, { output: 'file' }),
+        appConfig,
+        log: jest.fn(),
+        deps: createRealRunDeps(temp.changelogPath, { writeChangelog }),
+      });
+      const edited = readFileSync(temp.changelogPath, 'utf8').replace(
+        'add export support',
+        'add export support (edited by hand)',
+      );
+      writeFileSync(temp.changelogPath, edited, 'utf8');
+
+      const rerunWrite = jest.fn<(path: string, content: string) => void>();
+      await expect(
+        executeChangelogRun({
+          cli: createReleaseCli(temp.changelogPath, { output: 'file' }),
+          appConfig,
+          log: jest.fn(),
+          deps: createRealRunDeps(temp.changelogPath, {
+            writeChangelog: rerunWrite,
+          }),
+        }),
+      ).rejects.toThrow(ChangelogConflictError);
+
+      expect(rerunWrite).not.toHaveBeenCalled();
+      expect(readFileSync(temp.changelogPath, 'utf8')).toBe(edited);
+    } finally {
+      rmSync(temp.directory, { recursive: true, force: true });
+    }
+  });
+
+  test('still prints release notes to stdout when the release would conflict', async () => {
+    const appConfig = createMockAppConfig();
+    const temp = createTempChangelog(
+      previousRelease.replace(
+        '## [Unreleased]\n',
+        '## [Unreleased]\n\n### Security\n\n- patched CVE-2026-0001\n',
+      ),
+    );
+
+    try {
+      await executeChangelogRun({
+        cli: createReleaseCli(temp.changelogPath, { output: 'file' }),
+        appConfig,
+        log: jest.fn(),
+        deps: createRealRunDeps(temp.changelogPath, { writeChangelog }),
+      });
+      const migrated = readFileSync(temp.changelogPath, 'utf8');
+
+      // WHY: stdout never writes the changelog, so a conflict puts nothing at
+      // risk; the Action's `release-notes` output depends on this mode.
+      const stdoutWrite = jest.fn<(path: string, content: string) => void>();
+      const stdoutDeps = createRealRunDeps(temp.changelogPath, {
+        writeChangelog: stdoutWrite,
+      });
+      await executeChangelogRun({
+        cli: createReleaseCli(temp.changelogPath, { output: 'stdout' }),
+        appConfig,
+        log: jest.fn(),
+        deps: stdoutDeps,
+      });
+
+      expect(stdoutDeps.writeStdout).toHaveBeenCalledTimes(1);
+      expect(stdoutDeps.writeStdout).toHaveBeenCalledWith(
+        expect.stringContaining('add export support'),
+      );
+      expect(stdoutWrite).not.toHaveBeenCalled();
+      expect(readFileSync(temp.changelogPath, 'utf8')).toBe(migrated);
+
+      // A dry run previews the full changelog, so it reports the conflict.
+      await expect(
+        executeChangelogRun({
+          cli: createReleaseCli(temp.changelogPath, { dryRun: true }),
+          appConfig,
+          log: jest.fn(),
+          deps: createRealRunDeps(temp.changelogPath),
+        }),
+      ).rejects.toThrow(ChangelogConflictError);
     } finally {
       rmSync(temp.directory, { recursive: true, force: true });
     }

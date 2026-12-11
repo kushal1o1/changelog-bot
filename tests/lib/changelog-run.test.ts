@@ -4,6 +4,7 @@ import {
   type ChangelogRunDependencies,
 } from '@/lib/changelog-run.js';
 import { finalizeChangelogUpdate } from '@/lib/changelog-update.js';
+import { ChangelogConflictError } from '@/lib/errors.js';
 import { buildReleaseDraft } from '@/utils/release-draft.js';
 import { runWhyExtraction } from '@/lib/why-extraction.js';
 import { validateReleaseResult } from '@/utils/release-validation.js';
@@ -305,6 +306,7 @@ describe('executeChangelogRun', () => {
       >(() => ({
         llm: createMockLlmOutput(),
         updated: 'existing changelog',
+        status: 'inserted' as const,
       })),
     });
 
@@ -353,6 +355,7 @@ describe('executeChangelogRun', () => {
       >(() => ({
         llm: createMockLlmOutput(),
         updated: 'existing changelog',
+        status: 'inserted' as const,
       })),
     });
 
@@ -392,6 +395,7 @@ describe('executeChangelogRun', () => {
       >(() => ({
         llm: createMockLlmOutput(),
         updated: 'existing changelog',
+        status: 'inserted' as const,
       })),
     });
 
@@ -464,6 +468,7 @@ describe('executeChangelogRun', () => {
       >(() => ({
         llm: createMockLlmOutput(),
         updated: 'existing changelog',
+        status: 'inserted' as const,
       })),
     });
 
@@ -530,6 +535,7 @@ describe('executeChangelogRun', () => {
       >(() => ({
         llm: createMockLlmOutput(),
         updated: 'existing changelog',
+        status: 'inserted' as const,
       })),
     });
 
@@ -824,6 +830,7 @@ describe('executeChangelogRun', () => {
       finalizeChangelogUpdate: jest.fn((params) => ({
         llm: params.llm,
         updated: '# Changelog\n\n## 1.2.3\n- feat: new feature',
+        status: 'inserted' as const,
       })),
     });
 
@@ -875,6 +882,7 @@ describe('executeChangelogRun', () => {
       finalizeChangelogUpdate: jest.fn((params) => ({
         llm: params.llm,
         updated: '# Changelog\n\n## 1.2.3\n- feat: new feature',
+        status: 'inserted' as const,
       })),
       writeStdout,
     });
@@ -1020,7 +1028,10 @@ describe('executeChangelogRun', () => {
     expect(deps.createPR).not.toHaveBeenCalled();
   });
 
-  test('replaces only the matching version when regenerating with user audience', async () => {
+  // WHY: Regenerating an existing version used to replace it. Without
+  // provenance, differing content may be handwritten, so the run now stops
+  // with a conflict and leaves the file untouched (compatibility change).
+  test('refuses to regenerate an existing version whose content differs', async () => {
     const log = jest.fn<(message: string) => void>();
     const writeChangelog = jest.fn<(path: string, content: string) => void>();
 
@@ -1056,33 +1067,22 @@ describe('executeChangelogRun', () => {
       { useRealFinalization: true },
     );
 
-    await executeChangelogRun({
-      cli: createMockCliOptions({
-        audience: 'user',
-        output: 'file',
-        dryRun: false,
-        noAi: true,
-        releaseBody: '',
+    await expect(
+      executeChangelogRun({
+        cli: createMockCliOptions({
+          audience: 'user',
+          output: 'file',
+          dryRun: false,
+          noAi: true,
+          releaseBody: '',
+        }),
+        appConfig,
+        log,
+        deps,
       }),
-      appConfig,
-      log,
-      deps,
-    });
+    ).rejects.toThrow(ChangelogConflictError);
 
-    expect(writeChangelog).toHaveBeenCalledTimes(1);
-
-    const written = writeChangelog.mock.calls[0][1];
-
-    expect(written).toContain('## [v1.2.3] - 2026-05-23');
-    expect(written).toContain('add export support');
-    expect(written).not.toContain('old all-audience feature');
-    expect(written).not.toContain('old internal tooling');
-    expect(written).not.toContain('update internal tooling');
-
-    // The other release must remain untouched.
-    expect(written).toContain('## [v1.2.2] - 2026-05-01');
-    expect(written).toContain('previous release feature');
-
+    expect(writeChangelog).not.toHaveBeenCalled();
     expect(deps.createPR).not.toHaveBeenCalled();
   });
 
