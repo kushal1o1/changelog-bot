@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from '@jest/globals';
+import { unsafeDiagnostic } from './fixtures/http-diagnostics.js';
 
 const REPO_ROOT = process.cwd();
 const README_CONTRACT_HEADING =
@@ -300,7 +301,7 @@ describe('public contract parity', () => {
       const argsPath = join(tempDir, 'args');
       writeFileSync(
         commandPath,
-        '#!/bin/bash\nprintf "%s\\n" "$@" > "$CONTRACT_ARGS"\n',
+        '#!/bin/bash\nprintf "%s\\0" "$@" > "$CONTRACT_ARGS"\n',
       );
       chmodSync(commandPath, 0o755);
 
@@ -310,15 +311,22 @@ describe('public contract parity', () => {
           PATH: `${tempDir}:${process.env.PATH}`,
           INPUT_MINIMUM_PACKAGE_AGE_DAYS: '0',
           INPUT_CHECK: input,
+          INPUT_RELEASE_BODY: unsafeDiagnostic,
+          INPUT_INSTRUCTIONS: unsafeDiagnostic,
           CONTRACT_ARGS: argsPath,
         },
         encoding: 'utf8',
       });
       // Then
       expect(result.status).toBe(0);
-      const args = readFileSync(argsPath, 'utf8').trim().split('\n');
+      const args = readFileSync(argsPath, 'utf8').split('\0');
       expect(args.includes('--check')).toBe(expectedFlag === '--check');
       expect(args.includes('--no-check')).toBe(expectedFlag === '--no-check');
+      expect(args[args.indexOf('--release-body') + 1]).toBe(unsafeDiagnostic);
+      expect(args[args.indexOf('--instructions') + 1]).toBe(unsafeDiagnostic);
+      expect(result.stdout + result.stderr).not.toMatch(
+        /synthetic-(?:bearer|private-prompt)|::(?:add-mask|error)::/,
+      );
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

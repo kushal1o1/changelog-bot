@@ -152,7 +152,7 @@ runs:
         set -euo pipefail
 
         if ! [[ "${INPUT_MINIMUM_PACKAGE_AGE_DAYS:-}" =~ ^[0-9]+$ ]]; then
-          echo "::error::Invalid minimum-package-age-days value: '${INPUT_MINIMUM_PACKAGE_AGE_DAYS:-}'. Expected a non-negative integer number of days. Set it to 0 to disable the guard."
+          echo "::error::Invalid minimum-package-age-days. Expected a non-negative integer number of days. Set it to 0 to disable the guard."
           exit 1
         fi
 
@@ -256,7 +256,8 @@ runs:
           CMD+=(--audience "${INPUT_AUDIENCE}")
         fi
 
-        echo "+ ${CMD[@]}"
+        # Release notes and custom instructions can be included in provider prompts.
+        echo "Running changelog-bot"
         if [ "${INPUT_OUTPUT:-}" = "stdout" ]; then
           # WHY: with `--output stdout` the CLI prints only the release section on
           # stdout and sends logs to stderr, so stdout can be exposed as the

@@ -21,6 +21,7 @@ import {
   type WhyEvaluationRunOutcome,
 } from '@/evaluation/why-evaluation-artifacts.js';
 import { loadAppConfig } from '@/lib/app-config.js';
+import { describeProviderFailure } from '@/lib/errors.js';
 import { JevWhyExtractor } from '@/providers/jev-why.js';
 import type { ProviderName } from '@/types/llm.js';
 import type { WhyExtractionInput } from '@/types/why.js';
@@ -30,7 +31,7 @@ import type {
   WhyExtractor,
 } from '@/types/why-extractor.js';
 import { providerFactory } from '@/utils/provider.js';
-import { isError, isNaN } from '@/utils/is.js';
+import { isNaN } from '@/utils/is.js';
 
 const DEFAULT_RUNS_COUNT = 1;
 const DEFAULT_OUTPUT_DIRECTORY = 'evaluations/reports';
@@ -147,9 +148,8 @@ export async function evaluateEngineWithRepeatedRuns(
         status: 'failed',
         latencyMs,
         tokenUsage: extractor.lastWhyExtractionUsage,
-        servedModel: extractor.lastServedModel,
         diagnostics: extractor.lastWhyExtractionDiagnostics,
-        error: isError(error) ? error.message : String(error),
+        error: describeProviderFailure(error),
       });
     }
   }

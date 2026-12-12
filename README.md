@@ -509,6 +509,12 @@ When AI is not used for changelog generation, the PR body is annotated with
 “Generated without LLM. Reason: …”. Title classification uses the provider when
 available; without keys, titles fall back to deterministic local categories.
 
+Provider HTTP errors report the operation, HTTP status when available, and a
+failure category. CLI logs, dry-run reports, and PR fallback notes omit raw
+request and error-response content. GitHub rate-limit detection uses typed
+headers and, when needed, samples up to 4 KiB of a 403 or 429 response for a
+rate-limit marker or numeric retry hint. The sample is discarded.
+
 ### Exit codes
 
 Codes `64` and `65` follow the common POSIX `sysexits` convention

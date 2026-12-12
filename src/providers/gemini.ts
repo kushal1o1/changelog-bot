@@ -127,7 +127,7 @@ export class GeminiProvider extends ProviderBase {
       buildGeminiGenerateUrl(this.modelName),
       payload,
       { 'x-goog-api-key': this.apiKey ?? '' },
-      'Gemini error',
+      'Gemini changelog generation',
     );
     return extractJsonObject<EditorialOutput>(extractGeminiText(response));
   }
@@ -167,7 +167,7 @@ export class GeminiProvider extends ProviderBase {
           buildGeminiGenerateUrl(this.modelName),
           payload,
           { 'x-goog-api-key': this.apiKey ?? '' },
-          'Gemini classify error',
+          'Gemini title classification',
         );
         return extractGeminiText(response);
       },
@@ -208,7 +208,7 @@ export class GeminiProvider extends ProviderBase {
       buildGeminiGenerateUrl(this.modelName),
       payload,
       { 'x-goog-api-key': this.apiKey ?? '' },
-      'Gemini WHY extraction error',
+      'Gemini WHY extraction',
     );
     this.lastWhyExtractionUsage = normalizeWhyExtractionUsage({
       inputTokens: response.usageMetadata?.promptTokenCount,

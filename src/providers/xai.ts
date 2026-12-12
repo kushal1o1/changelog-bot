@@ -118,7 +118,7 @@ export class XAIProvider extends ProviderBase {
       XAI_CHAT_API,
       payload,
       { Authorization: `Bearer ${this.apiKey ?? ''}` },
-      'xAI error',
+      'xAI changelog generation',
     );
     return extractJsonObject<EditorialOutput>(extractXAiChatContent(response));
   }
@@ -154,7 +154,7 @@ export class XAIProvider extends ProviderBase {
           XAI_CHAT_API,
           payload,
           { Authorization: `Bearer ${this.apiKey}` },
-          'xAI classify error',
+          'xAI title classification',
         );
         return extractXAiChatContent(response);
       },
@@ -189,7 +189,7 @@ export class XAIProvider extends ProviderBase {
       XAI_CHAT_API,
       payload,
       { Authorization: `Bearer ${this.apiKey ?? ''}` },
-      'xAI WHY extraction error',
+      'xAI WHY extraction',
     );
     this.lastWhyExtractionUsage = normalizeWhyExtractionUsage({
       inputTokens:

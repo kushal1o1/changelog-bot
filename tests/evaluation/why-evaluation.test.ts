@@ -12,6 +12,8 @@ import {
   parseEvaluationRuns,
 } from '@/evaluation/run-why-evaluation.js';
 import type { WhyExtractor } from '@/types/why-extractor.js';
+import { HttpError } from '@/types/http.js';
+import { unsafeDiagnostic } from '../fixtures/http-diagnostics.js';
 
 const CASES: WhyEvaluationCase[] = [
   {
@@ -818,16 +820,22 @@ describe('evaluateWhySelections', () => {
 });
 
 describe('evaluateEngineWithRepeatedRuns', () => {
+  const genericFailure = 'Provider request or response processing failed';
   test.each([
-    [new Error('native failure'), 'native failure'],
-    [runInNewContext('new Error("realm failure")'), 'realm failure'],
-    ['string failure', 'string failure'],
-    [null, 'null'],
-    [undefined, 'undefined'],
-    [{ message: 'plain object' }, '[object Object]'],
+    [new Error(unsafeDiagnostic), genericFailure],
+    [runInNewContext('new Error("realm failure")'), genericFailure],
+    ['string failure', genericFailure],
+    [null, genericFailure],
+    [undefined, genericFailure],
+    [{ message: 'plain object' }, genericFailure],
+    [
+      new HttpError('OpenAI WHY extraction', 'rate-limited', 429),
+      'OpenAI WHY extraction (HTTP 429): rate limit exceeded',
+    ],
   ])('records a failed run for thrown %p', async (error, expectedMessage) => {
     const extractor: WhyExtractor = {
       name: 'test-extractor',
+      lastServedModel: unsafeDiagnostic,
       async extractWhyNotes() {
         throw error;
       },
@@ -850,6 +858,7 @@ describe('evaluateEngineWithRepeatedRuns', () => {
       error: expectedMessage,
       runs: [{ status: 'failed', error: expectedMessage }],
     });
+    expect(report.runs[0]).not.toHaveProperty('servedModel');
   });
 
   test('skips evaluation when hasApiKey is false', async () => {

@@ -16,7 +16,6 @@ import type { GitHubRuntimeConfig } from '@/types/config.js';
 import type { GitHubAuth } from '@/types/github.js';
 import { base64url } from '@/utils/base64url.js';
 import { MS_PER_SECOND } from '@/constants/time.js';
-import { isError } from '@/utils/is.js';
 
 /**
  * Normalize private key: allow either multiline PEM or single-line with \n.
@@ -53,14 +52,12 @@ function createAppJwt(appId: string, privateKey: string): string {
 
   try {
     signature = signer.sign(privateKey);
-  } catch (err: unknown) {
-    const msg = isError(err) ? err.message : String(err);
+  } catch {
     // Provide actionable hints for common PEM decoding issues.
     throw new Error(
-      `Failed to sign GitHub App JWT with provided private key: ${msg}. ` +
+      'Failed to sign GitHub App JWT with the provided private key. ' +
         'Check that GITHUB_APP_PRIVATE_KEY contains a valid PEM (BEGIN PRIVATE KEY / BEGIN RSA PRIVATE KEY), ' +
         'newlines are preserved (use literal PEM or \\n escapes), and the key is unencrypted.',
-      { cause: err },
     );
   }
   return `${data}.${base64url(signature)}`;
@@ -106,7 +103,12 @@ export async function resolveGitHubAuth(
   let installationId = config.appInstallationId;
   if (!installationId) {
     const instUrl = `${config.apiBase}/repos/${owner}/${repo}/installation`;
-    const inst = await getJson<unknown>(instUrl, ghHeaders(jwt), 'GitHub API');
+    const inst = await getJson<unknown>(
+      instUrl,
+      ghHeaders(jwt),
+      'GitHub App installation lookup',
+      { githubRateLimits: true },
+    );
     const parsed = GitHubInstallationSchema.safeParse(inst);
     if (!parsed.success) {
       throw new Error(
@@ -122,7 +124,8 @@ export async function resolveGitHubAuth(
     tokenUrl,
     {},
     ghHeaders(jwt),
-    'GitHub API',
+    'GitHub App token exchange',
+    { githubRateLimits: true },
   );
   const parsedToken = GitHubAccessTokenSchema.safeParse(tokenRes);
   if (!parsedToken.success) {

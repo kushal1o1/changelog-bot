@@ -74,7 +74,7 @@ describe('GitHub pull request details', () => {
     });
     await expect(fetchPRInfo('o', 'r', 1)).resolves.toEqual({
       status: 'network-error',
-      message: 'Network error: unavailable',
+      message: 'GitHub API network request failed',
     });
   });
 });

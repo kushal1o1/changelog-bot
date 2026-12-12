@@ -10,6 +10,7 @@ import {
   EXIT_VALIDATION,
 } from '@/constants/errors.js';
 import { isInstanceOf } from '@/utils/is.js';
+import { HttpError } from '@/types/http.js';
 
 /** Base application error with optional exit code hint. */
 export class AppError extends Error {
@@ -75,6 +76,18 @@ export class ChangelogConflictError extends AppError {
   constructor(message: string) {
     super(message, EXIT_DATA);
   }
+}
+
+/**
+ * Format a provider failure for logs, fallback notes, and strict-mode errors.
+ * @param error Value thrown by a provider or its response parser.
+ * @returns A diagnostic containing only known safe information.
+ */
+export function describeProviderFailure(error: unknown): string {
+  // Provider exceptions and their causes can contain raw payload fragments.
+  return error instanceof HttpError
+    ? error.message
+    : 'Provider request or response processing failed';
 }
 
 /**

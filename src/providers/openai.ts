@@ -143,7 +143,7 @@ export class OpenAIProvider extends ProviderBase {
       OPENAI_RESPONSES_API,
       payload,
       { Authorization: `Bearer ${this.apiKey ?? ''}` },
-      'OpenAI error',
+      'OpenAI changelog generation',
     );
     return extractJsonObject<EditorialOutput>(extractOpenAiResponseText(resp));
   }
@@ -171,7 +171,7 @@ export class OpenAIProvider extends ProviderBase {
             OPENAI_RESPONSES_API,
             payload,
             { Authorization: `Bearer ${this.apiKey}` },
-            'OpenAI classify error',
+            'OpenAI title classification',
           );
           text = extractOpenAiResponseText(response);
         } else {
@@ -190,7 +190,7 @@ export class OpenAIProvider extends ProviderBase {
             OPENAI_CHAT_API,
             payload,
             { Authorization: `Bearer ${this.apiKey}` },
-            'OpenAI classify error',
+            'OpenAI title classification',
           );
           text = extractOpenAiClassificationResponse(response);
         }
@@ -218,7 +218,7 @@ export class OpenAIProvider extends ProviderBase {
         OPENAI_RESPONSES_API,
         payload,
         { Authorization: `Bearer ${this.apiKey ?? ''}` },
-        'OpenAI WHY extraction error',
+        'OpenAI WHY extraction',
       );
       this.lastWhyExtractionUsage = normalizeWhyExtractionUsage({
         inputTokens:
@@ -248,7 +248,7 @@ export class OpenAIProvider extends ProviderBase {
       OPENAI_CHAT_API,
       payload,
       { Authorization: `Bearer ${this.apiKey ?? ''}` },
-      'OpenAI WHY extraction error',
+      'OpenAI WHY extraction',
     );
     this.lastWhyExtractionUsage = normalizeWhyExtractionUsage({
       inputTokens: json.usage?.input_tokens ?? json.usage?.prompt_tokens,
