@@ -10,7 +10,6 @@ import {
   hasDuplicateVersion,
   hasSection,
   insertSection,
-  removeAllSections,
   replaceSection,
   resolveInsertAnchor,
 } from '@/lib/changelog-sections.js';
@@ -82,34 +81,32 @@ export function computeChangelogResult(
     unreleasedLine,
   } = options;
 
+  // WHY: Duplicate sections may each hold handwritten content the equivalence
+  // check ignores (e.g. trailing link definitions), so collapsing them could
+  // lose it. Leave cleanup to the user instead.
+  if (hasDuplicateVersion(current, version)) {
+    return { status: 'conflict', changelog: current };
+  }
+
   const isRegeneration = hasSection(current, version);
-  const existingSections = findVersionSections(current, version);
+  const [existingSection] = findVersionSections(current, version);
   // WHY: A heading whose section cannot be matched (e.g. a bare heading at the
   // end of the file) cannot be compared, so treat it as a conflict instead of
   // inserting a second heading for the same version.
   if (
     isRegeneration &&
-    (!existingSections.length ||
-      !existingSections.every((section) =>
-        isEquivalentReleaseSection(section, newSection, version),
-      ))
+    (existingSection === undefined ||
+      !isEquivalentReleaseSection(existingSection, newSection, version))
   ) {
     return { status: 'conflict', changelog: current };
   }
 
   let next = current;
-  if (hasDuplicateVersion(next, version)) {
-    // WHY: Every copy is equivalent here, so collapsing them loses nothing.
-    next = insertSection(
-      removeAllSections(next, version),
-      insertAfterAnchor,
-      newSection,
-    );
-  } else if (isRegeneration) {
+  if (existingSection !== undefined) {
     next = replaceSection(
       next,
       version,
-      keepTrailingReferences(newSection, existingSections[0], version),
+      keepTrailingReferences(newSection, existingSection, version),
     );
   } else {
     // WHY: Handwritten Unreleased entries belong to this release (Keep a

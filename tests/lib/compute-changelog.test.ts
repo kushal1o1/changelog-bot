@@ -59,7 +59,9 @@ test('rejects regenerating an existing version with different content', () => {
   );
 });
 
-test('collapses equivalent duplicate sections into one', () => {
+// WHY: Each copy may hold handwritten content the equivalence check ignores,
+// such as trailing link definitions, so duplicates are never collapsed.
+test('rejects equivalent duplicate sections and keeps their handwritten definitions', () => {
   const v = '2.0.0';
   const dupSection = `## [v${v}]\n- only once`;
   const current = [
@@ -69,20 +71,28 @@ test('collapses equivalent duplicate sections into one', () => {
     '',
     dupSection,
     '',
+    '[Security-Notice]: https://example.com/security',
+    '',
     dupSection,
     '',
   ].join('\n');
 
-  const out = computeChangelog(current, {
+  const result = computeChangelogResult(current, {
     version: v,
     newSection: `## [v${v}]\n- only once`,
     insertAfterAnchor: '## [Unreleased]',
   });
 
-  const reg = new RegExp(`^##\\s*\\[v${v}\\]`, 'gm');
-  const count = (out.match(reg) || []).length;
-  expect(count).toBe(1);
-  expect(out.includes('- only once')).toBe(true);
+  expect(result).toEqual({ status: 'conflict', changelog: current });
+  expect(result.changelog).toContain(
+    '[Security-Notice]: https://example.com/security',
+  );
+  expect(() =>
+    computeChangelog(current, {
+      version: v,
+      newSection: `## [v${v}]\n- only once`,
+    }),
+  ).toThrow(ChangelogConflictError);
 });
 
 test('regenerating an older version with a compare link keeps its position', () => {
