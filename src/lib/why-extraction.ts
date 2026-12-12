@@ -1,4 +1,4 @@
-import { LlmError } from '@/lib/errors.js';
+import { describeProviderFailure, LlmError } from '@/lib/errors.js';
 import type { fetchIssueDetails, fetchPRDetails } from '@/lib/github.js';
 import type { MetadataDiagnostics } from '@/types/github.js';
 import type { CliOptions } from '@/schema/cli.js';
@@ -24,7 +24,6 @@ import {
   appendWhyPreview,
   githubWebHost,
 } from '@/lib/why-extraction-notes.js';
-import { isError } from '@/utils/is.js';
 
 type RunWhyExtractionParams = {
   /** Parsed CLI options controlling WHY extraction. */
@@ -177,7 +176,7 @@ export async function runWhyExtraction(
       providerOutput.selectionDiagnostics ?? [];
     diagnostics.aiUsed = true;
   } catch (error) {
-    const message = isError(error) ? error.message : String(error);
+    const message = describeProviderFailure(error);
     if (cli.failOnLlmError) {
       throw new LlmError(`WHY extraction failed: ${message}`);
     }

@@ -15,5 +15,7 @@ export async function githubGet<T>(url: string, token?: string): Promise<T> {
     'X-GitHub-Api-Version': GITHUB_API_VERSION,
   };
   if (token) requestHeaders.Authorization = `Bearer ${token}`;
-  return getJson<T>(url, requestHeaders, 'GitHub API');
+  return getJson<T>(url, requestHeaders, 'GitHub API metadata lookup', {
+    githubRateLimits: true,
+  });
 }

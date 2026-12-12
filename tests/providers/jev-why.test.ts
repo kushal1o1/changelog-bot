@@ -2,6 +2,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 import { JevWhyExtractor } from '@/providers/jev-why.js';
 import type { WhyExtractionInput } from '@/types/why.js';
+import { unsafeDiagnostic } from '../fixtures/http-diagnostics.js';
 
 const WHY_INPUT: WhyExtractionInput = {
   language: 'en',
@@ -485,6 +486,24 @@ describe('JevWhyExtractor', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  test('discards a terminal TypeSafe HTTP failure without reading its body', async () => {
+    const response = new Response(unsafeDiagnostic, { status: 401 });
+    const readBody = jest.spyOn(response, 'text');
+    global.fetch = jest.fn<typeof fetch>().mockResolvedValue(response);
+    const extractor = new JevWhyExtractor({
+      apiKey: 'synthetic-bearer-secret',
+      model: 'jev-latest',
+    });
+
+    await expect(extractor.extractWhyNotes(WHY_INPUT)).rejects.toMatchObject({
+      status: 401,
+      message:
+        'TypeSafe WHY extraction (HTTP 401): authentication or permission denied',
+    });
+    expect(readBody).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   test('fails a request that does not respond before the timeout', async () => {
     jest.useFakeTimers();
     const fetchMock = jest.fn<typeof fetch>().mockImplementation(
@@ -492,7 +511,7 @@ describe('JevWhyExtractor', () => {
         new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener(
             'abort',
-            () => reject(new Error('request aborted')),
+            () => reject(new Error(unsafeDiagnostic)),
             { once: true },
           );
         }),
@@ -505,7 +524,7 @@ describe('JevWhyExtractor', () => {
 
     const extraction = extractor.extractWhyNotes(WHY_INPUT);
     const rejection = expect(extraction).rejects.toThrow(
-      'TypeSafe API request timed out after 30 seconds',
+      'TypeSafe WHY extraction: request timed out',
     );
 
     await jest.advanceTimersByTimeAsync(29_999);
@@ -513,6 +532,7 @@ describe('JevWhyExtractor', () => {
     await jest.advanceTimersByTimeAsync(1);
 
     await rejection;
+    await expect(extraction).rejects.not.toHaveProperty('cause');
   });
 
   test('keeps the timeout active while consuming a response body', async () => {
@@ -545,7 +565,7 @@ describe('JevWhyExtractor', () => {
 
     const extraction = extractor.extractWhyNotes(WHY_INPUT);
     const rejection = expect(extraction).rejects.toThrow(
-      'TypeSafe API request timed out after 30 seconds',
+      'TypeSafe WHY extraction: request timed out',
     );
 
     await jest.advanceTimersByTimeAsync(29_999);

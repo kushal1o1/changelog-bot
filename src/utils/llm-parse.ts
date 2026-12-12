@@ -4,9 +4,12 @@ import {
   EditorialOutputSchema,
   type EditorialOutput,
 } from '@/schema/editorial.js';
-import { LlmError, ValidationError } from '@/lib/errors.js';
+import {
+  describeProviderFailure,
+  LlmError,
+  ValidationError,
+} from '@/lib/errors.js';
 import { LLM_TRUNCATE_LIMIT } from '@/constants/prompt.js';
-import { isError } from '@/utils/is.js';
 
 /**
  * Generate LLM editorial output and enforce schema with a bounded retry.
@@ -47,9 +50,7 @@ export async function parseOrRetryLLMOutput(
 
   if (lastWasProviderError) {
     // Wrap provider errors for clearer upstream handling after retries.
-    throw new LlmError(
-      isError(lastErr) ? lastErr.message : 'Unknown LLM provider error',
-    );
+    throw new LlmError(describeProviderFailure(lastErr));
   }
   throw new ValidationError(
     'LLM output did not match editorial schema after retry',

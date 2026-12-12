@@ -6,6 +6,10 @@
 
 // @ts-ignore -- runtime module exists; types are covered by "types: ['jest']" in tsconfig.tests.json
 import { jest } from '@jest/globals';
+import {
+  diagnosticLeakMarkers,
+  unsafeDiagnostic,
+} from '../fixtures/http-diagnostics.js';
 // @ts-ignore: ESM mocking API is available at runtime; typings for unstable_mockModule are missing in @types/jest.
 jest.unstable_mockModule('node:crypto', () => ({
   createSign: () => ({
@@ -133,4 +137,33 @@ describe('github-auth utils', () => {
     // Only one request (no installation detection)
     expect(requestCount).toBe(1);
   });
+
+  test.each([
+    [undefined, 'GitHub App installation lookup'],
+    ['777', 'GitHub App token exchange'],
+  ])(
+    'omits upstream authentication details for installation ID %s',
+    async (appInstallationId, operation) => {
+      const config = loadAppConfig({
+        CHANGELOG_BOT_APP_ID: '12345',
+        CHANGELOG_BOT_APP_PRIVATE_KEY: 'synthetic-private-key',
+        CHANGELOG_BOT_APP_INSTALLATION_ID: appInstallationId,
+      });
+      const response = new Response(unsafeDiagnostic, { status: 401 });
+      const readBody = jest.spyOn(response, 'text');
+      global.fetch = createFetchMock().mockResolvedValue(response);
+
+      const auth = resolveGitHubAuth('acme', 'repo', config.github);
+      await expect(auth).rejects.toMatchObject({
+        status: 401,
+        category: 'authentication',
+        message: `${operation} (HTTP 401): authentication or permission denied`,
+      });
+      const diagnostic = await auth.catch((error: unknown) => String(error));
+      for (const marker of diagnosticLeakMarkers)
+        expect(diagnostic).not.toContain(marker);
+      expect(readBody).not.toHaveBeenCalled();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
 });

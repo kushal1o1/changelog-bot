@@ -438,7 +438,7 @@ describe('llm-output', () => {
     expect(generate).toHaveBeenCalled();
     expect(result.aiUsed).toBe(false);
     expect(result.fallbackReasons.join('\n')).toContain(
-      'LLM generation failed: provider down',
+      'LLM generation failed: Provider request or response processing failed',
     );
     expect(result.llm.new_section_markdown).toContain('### Fixed');
   });
@@ -611,7 +611,7 @@ describe('llm-output', () => {
       'Update internal tooling',
     );
   });
-    test.each([true, false])(
+  test.each([true, false])(
     'applies user audience filtering with provider available=%s',
     async (hasProviderKey) => {
       const generate = jest.fn(async () => ({
@@ -650,15 +650,13 @@ describe('llm-output', () => {
         }),
       );
 
-      expect(result.llm.new_section_markdown).toContain(
-        'add export support',
-      );
+      expect(result.llm.new_section_markdown).toContain('add export support');
       expect(result.llm.new_section_markdown).not.toContain(
         'update internal tooling',
       );
     },
   );
-  
+
   test('returns no-changes when all changes are filtered for user audience', async () => {
     const result = await buildChangelogLlmOutput(
       buildBaseParams({
@@ -676,7 +674,7 @@ describe('llm-output', () => {
     );
   });
 
-      test('preserves additional release-note sections when all categorized changes are filtered', async () => {
+  test('preserves additional release-note sections when all categorized changes are filtered', async () => {
     const result = await buildChangelogLlmOutput(
       buildBaseParams({
         audience: 'user',
@@ -700,9 +698,7 @@ describe('llm-output', () => {
       }),
     );
 
-    expect(result.llm.new_section_markdown).toContain(
-      'Migration Notes',
-    );
+    expect(result.llm.new_section_markdown).toContain('Migration Notes');
     expect(result.llm.new_section_markdown).toContain(
       'Existing configuration remains compatible.',
     );
@@ -710,5 +706,4 @@ describe('llm-output', () => {
       'Update internal tooling',
     );
   });
-
 });
