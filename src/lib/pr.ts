@@ -22,8 +22,13 @@ const fetchForGithubWrite: typeof fetch = async (input, init) => {
   let response: Response;
   try {
     response = await fetch(input, init);
-  } catch {
-    throw new HttpError('GitHub API write', 'network');
+  } catch (error) {
+    const failure = new HttpError('GitHub API write', 'network');
+    // Octokit uses this error name to avoid retrying a canceled request.
+    if (error instanceof Error && error.name === 'AbortError') {
+      failure.name = 'AbortError';
+    }
+    throw failure;
   }
   if (response.ok) return response;
 
@@ -31,6 +36,8 @@ const fetchForGithubWrite: typeof fetch = async (input, init) => {
   // throttling. Pass it only fixed messages and validated retry headers.
   const failure = await buildHttpError(response, 'GitHub API write', {
     githubRateLimits: true,
+    // Octokit checks for an explicit secondary limit before the primary headers.
+    inspectSecondaryRateLimit: true,
   });
   if (response.status < 200) throw failure;
   const headers = new Headers({ 'Content-Type': 'application/json' });
@@ -44,13 +51,30 @@ const fetchForGithubWrite: typeof fetch = async (input, init) => {
       headers.set('x-ratelimit-reset', reset);
     }
   }
-  if (failure.retryAfter !== undefined) {
-    headers.set('retry-after', String(failure.retryAfter));
+  const retryAfterHeader = response.headers.get('retry-after');
+  const retryAfterSeconds = Number(retryAfterHeader);
+  if (
+    retryAfterHeader &&
+    failure.category === 'rate-limited' &&
+    retryAfterSeconds >= 0 &&
+    retryAfterSeconds <= Number.MAX_SAFE_INTEGER
+  ) {
+    headers.set('retry-after', String(retryAfterSeconds));
   }
   const message = failure.secondaryRateLimit
     ? 'GitHub API secondary rate limit exceeded'
     : failure.message;
-  const body = response.status === 304 ? null : JSON.stringify({ message });
+  // Keep derived hints available to diagnostics without changing Octokit's delay.
+  const body =
+    response.status === 304
+      ? null
+      : JSON.stringify({
+          message,
+          retryAfter:
+            failure.category === 'rate-limited'
+              ? failure.retryAfter
+              : undefined,
+        });
   return new Response(body, { status: response.status, headers });
 };
 

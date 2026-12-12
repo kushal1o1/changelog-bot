@@ -127,6 +127,35 @@ describe('http utils', () => {
     });
   });
 
+  test('a GitHub permission failure stays unauthenticated with Retry-After', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json(
+        {
+          message: 'Resource not accessible by integration',
+          detail: unsafeDiagnostic,
+        },
+        {
+          status: 403,
+          headers: { 'Retry-After': '60', 'X-RateLimit-Remaining': '10' },
+        },
+      ),
+    );
+
+    const failure = getJson('https://api.example.com', {}, 'GitHub lookup', {
+      githubRateLimits: true,
+    });
+    await expect(failure).rejects.toMatchObject({
+      category: 'authentication',
+      status: 403,
+      retryAfter: undefined,
+    });
+    await expect(failure.catch(classifyGithubError)).resolves.toEqual({
+      status: 'unauthenticated',
+      statusCode: 403,
+      message: 'GitHub API forbidden (403)',
+    });
+  });
+
   test('uses typed GitHub headers for a primary limit without waiting for its body', async () => {
     jest.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
     const cancel = jest.fn();

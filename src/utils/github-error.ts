@@ -55,11 +55,14 @@ function extractRetryAfterSeconds(errorCandidate: unknown): number | undefined {
     if (parsedBody !== undefined) return parsedBody;
   }
 
-  if (
-    isRecord(errorCandidate.response) &&
-    isRecord(errorCandidate.response.headers)
-  ) {
-    return parsePositiveNumber(errorCandidate.response.headers['retry-after']);
+  if (isRecord(errorCandidate.response)) {
+    const { data, headers } = errorCandidate.response;
+    if (isRecord(data) && isNumber(data.retryAfter)) {
+      return parsePositiveNumber(data.retryAfter);
+    }
+    if (isRecord(headers)) {
+      return parsePositiveNumber(headers['retry-after']);
+    }
   }
 
   return undefined;

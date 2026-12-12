@@ -12,6 +12,8 @@ const SECONDARY_RATE_LIMIT_TEXT = /\bsecondary rate\b/i;
 type JsonRequestOptions = {
   /** Recognize GitHub's 403 rate-limit responses and legacy retry metadata. */
   githubRateLimits?: boolean;
+  /** Check for a secondary limit even when the primary-limit headers suffice. */
+  inspectSecondaryRateLimit?: boolean;
 };
 
 function retrySeconds(value: unknown): number | undefined {
@@ -86,7 +88,8 @@ export async function buildHttpError(
 
   if (options.githubRateLimits && (status === 403 || status === 429)) {
     const primaryLimitReached = headers?.get('x-ratelimit-remaining') === '0';
-    rateLimited ||= primaryLimitReached || retryAfter !== undefined;
+    // Retry-After supplies timing. A 403 still needs a rate-limit signal.
+    rateLimited ||= primaryLimitReached;
     if (primaryLimitReached && retryAfter === undefined) {
       const reset = retrySeconds(headers.get('x-ratelimit-reset'));
       if (reset !== undefined) {
@@ -99,7 +102,9 @@ export async function buildHttpError(
     if (
       body &&
       !body.locked &&
-      (!primaryLimitReached || retryAfter === undefined)
+      (options.inspectSecondaryRateLimit ||
+        !primaryLimitReached ||
+        retryAfter === undefined)
     ) {
       // Some GitHub responses report secondary limits or retry hints only in
       // the body. Project the bounded sample to a boolean and a number.
@@ -133,7 +138,12 @@ export async function buildHttpError(
       secondaryRateLimit,
     );
   const category = status === 401 || status === 403 ? 'authentication' : 'http';
-  return new HttpError(operation, category, status, retryAfter);
+  return new HttpError(
+    operation,
+    category,
+    status,
+    status === 403 && options.githubRateLimits ? undefined : retryAfter,
+  );
 }
 
 async function requestJson<T>(

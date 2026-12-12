@@ -1,7 +1,6 @@
 import { inspect } from 'node:util';
 import {
   afterAll,
-  afterEach,
   beforeAll,
   describe,
   expect,
@@ -18,11 +17,23 @@ await jest.unstable_mockModule('node:child_process', () => ({
   execFileSync: jest.fn(),
 }));
 
+// Octokit binds its default logger when imported.
+const warningLog = jest
+  .spyOn(console, 'warn')
+  .mockImplementation(() => undefined);
+const logs = [
+  warningLog,
+  ...(['error', 'info', 'log'] as const).map((level) =>
+    jest.spyOn(console, level).mockImplementation(() => undefined),
+  ),
+];
+const { Octokit } = await import('octokit');
 const { createPR } = await import('@/lib/pr.js');
 
 const upstreamOnlyMarker = 'synthetic-upstream-body-marker';
 const syntheticRequestToken = 'synthetic-pr-request-token';
 const syntheticPrBody = 'synthetic-pr-body';
+const retryWindowMs = 70_000;
 
 describe('PR creation diagnostics through Octokit', () => {
   // Keep the fake clock monotonic across cases because Octokit shares rate limiters.
@@ -31,8 +42,6 @@ describe('PR creation diagnostics through Octokit', () => {
   });
   afterAll(() => {
     jest.useRealTimers();
-  });
-  afterEach(() => {
     jest.restoreAllMocks();
   });
 
@@ -59,8 +68,19 @@ describe('PR creation diagnostics through Octokit', () => {
       upstreamMessage: 'Too many requests',
       category: 'rate-limited',
       detail: '(HTTP 429): rate limit exceeded',
+      retryAfterHeader: 60,
       retryAfter: 60,
       attempts: 4,
+    },
+    {
+      name: 'HTTP 403 primary rate limit',
+      status: 403,
+      upstreamMessage: 'API rate limit exceeded',
+      category: 'rate-limited',
+      detail: '(HTTP 403): rate limit exceeded',
+      resetInSeconds: 10,
+      retryAfter: 10,
+      attempts: 2,
     },
     {
       name: 'HTTP 403 secondary rate limit',
@@ -68,8 +88,50 @@ describe('PR creation diagnostics through Octokit', () => {
       upstreamMessage: 'You have exceeded a secondary rate limit',
       category: 'rate-limited',
       detail: '(HTTP 403): rate limit exceeded',
+      retryAfterHeader: 20,
       retryAfter: 20,
       attempts: 2,
+    },
+    {
+      name: 'HTTP 403 with primary headers and an explicit secondary limit',
+      status: 403,
+      upstreamMessage: 'You have exceeded a secondary rate limit',
+      category: 'rate-limited',
+      detail: '(HTTP 403): rate limit exceeded',
+      resetInSeconds: 10,
+      retryAfterHeader: 20,
+      retryAfter: 20,
+      attempts: 2,
+    },
+    {
+      name: 'HTTP 403 secondary rate limit with a body-only retry hint',
+      status: 403,
+      upstreamMessage: 'You have exceeded a secondary rate limit',
+      category: 'rate-limited',
+      detail: '(HTTP 403): rate limit exceeded',
+      retryAfterBody: 6,
+      retryAfter: 6,
+      attempts: 2,
+    },
+    {
+      name: 'HTTP 403 secondary rate limit with an HTTP-date retry hint',
+      status: 403,
+      upstreamMessage: 'You have exceeded a secondary rate limit',
+      category: 'rate-limited',
+      detail: '(HTTP 403): rate limit exceeded',
+      retryAfterHeader: 20,
+      retryAfterHeaderIsDate: true,
+      retryAfter: 20,
+      attempts: 2,
+    },
+    {
+      name: 'HTTP 403 permission failure with Retry-After',
+      status: 403,
+      upstreamMessage: 'Resource not accessible by integration',
+      category: 'authentication',
+      detail: '(HTTP 403): authentication or permission denied',
+      retryAfterHeader: 60,
+      attempts: 1,
     },
     {
       name: 'network failure',
@@ -77,56 +139,113 @@ describe('PR creation diagnostics through Octokit', () => {
       detail: ': network request failed',
       attempts: 4,
     },
+    {
+      name: 'aborted request',
+      networkErrorName: 'AbortError',
+      category: 'network',
+      detail: ': network request failed',
+      attempts: 1,
+    },
   ])('sanitizes $name', async (scenario) => {
-    const logs = (['error', 'warn', 'info', 'log'] as const).map((level) =>
-      jest.spyOn(console, level).mockImplementation(() => undefined),
-    );
-    const fetchMock = jest
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () => {
+    function responseTransport(
+      attempts: number[],
+      includeUnsafeDetails: boolean,
+    ): typeof fetch {
+      return async () => {
+        attempts.push(Date.now());
         if (scenario.status === undefined) {
-          throw new TypeError(unsafeDiagnostic, {
-            cause: new Error(upstreamOnlyMarker),
-          });
+          const error = new TypeError(
+            includeUnsafeDetails ? unsafeDiagnostic : 'fetch failed',
+            {
+              cause: includeUnsafeDetails
+                ? new Error(upstreamOnlyMarker)
+                : undefined,
+            },
+          );
+          if (scenario.networkErrorName) error.name = scenario.networkErrorName;
+          throw error;
         }
 
-        const headers = new Headers({
-          Deprecation: 'true',
-          Sunset: upstreamOnlyMarker,
-        });
-        if (scenario.retryAfter !== undefined) {
-          headers.set('Retry-After', String(scenario.retryAfter));
+        const headers = new Headers();
+        if (includeUnsafeDetails) {
+          headers.set('Deprecation', 'true');
+          headers.set('Sunset', upstreamOnlyMarker);
+        }
+        if (scenario.retryAfterHeader !== undefined) {
+          const retryAfter = scenario.retryAfterHeaderIsDate
+            ? new Date(
+                Date.now() + scenario.retryAfterHeader * 1000,
+              ).toUTCString()
+            : String(scenario.retryAfterHeader);
+          headers.set('Retry-After', retryAfter);
+        }
+        if (scenario.resetInSeconds !== undefined) {
+          headers.set('X-RateLimit-Remaining', '0');
+          headers.set(
+            'X-RateLimit-Reset',
+            String(Math.floor(Date.now() / 1000) + scenario.resetInSeconds),
+          );
         }
         return Response.json(
           {
-            message: `${scenario.upstreamMessage}\n${unsafeDiagnostic}`,
-            errors: [{ message: upstreamOnlyMarker }],
+            message: includeUnsafeDetails
+              ? `${scenario.upstreamMessage}\n${unsafeDiagnostic}`
+              : scenario.upstreamMessage,
+            errors: includeUnsafeDetails
+              ? [{ message: upstreamOnlyMarker }]
+              : undefined,
+            retry_after: scenario.retryAfterBody,
           },
           { status: scenario.status, headers },
         );
-      });
-
-    const creation = createPR({
-      owner: 'octo',
-      repo: 'repo',
-      baseBranch: 'main',
-      branchName: 'chore/changelog',
-      title: 'Release notes',
-      body: syntheticPrBody,
-      token: syntheticRequestToken,
-      changelogEntry: 'CHANGELOG.md',
-    });
-    const outcome = creation.catch((error: unknown) => error);
-
-    if (scenario.status === 403) {
-      await jest.advanceTimersByTimeAsync(5_000);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      };
     }
 
-    // The generic retry budget fits in this window. A secondary retry for
-    // the bare 429 would exceed it because its Retry-After is 60 seconds.
-    await jest.advanceTimersByTimeAsync(30_000);
+    const pullRequest = {
+      owner: 'octo',
+      repo: 'repo',
+      base: 'main',
+      head: 'chore/changelog',
+      title: 'Release notes',
+      body: syntheticPrBody,
+    };
+    const originalAttempts: number[] = [];
+    const octokit = new Octokit({
+      auth: syntheticRequestToken,
+      request: { fetch: responseTransport(originalAttempts, false) },
+    });
+    const originalOutcome = octokit.rest.pulls
+      .create(pullRequest)
+      .catch((error: unknown) => error);
+    await jest.advanceTimersByTimeAsync(retryWindowMs);
+    expect(originalAttempts).toHaveLength(scenario.attempts);
+    expect(await originalOutcome).toBeInstanceOf(Error);
+    for (const log of logs) log.mockClear();
+
+    const sanitizedAttempts: number[] = [];
+    const fetchMock = jest
+      .spyOn(globalThis, 'fetch')
+      .mockReset()
+      .mockImplementation(responseTransport(sanitizedAttempts, true));
+    const outcome = createPR({
+      owner: pullRequest.owner,
+      repo: pullRequest.repo,
+      baseBranch: pullRequest.base,
+      branchName: pullRequest.head,
+      title: pullRequest.title,
+      body: pullRequest.body,
+      token: syntheticRequestToken,
+      changelogEntry: 'CHANGELOG.md',
+    }).catch((error: unknown) => error);
+
+    await jest.advanceTimersByTimeAsync(retryWindowMs);
     expect(fetchMock).toHaveBeenCalledTimes(scenario.attempts);
+    for (const [index, time] of sanitizedAttempts.entries()) {
+      // Allow for small scheduling differences in Octokit's fake-clock timer queues.
+      const originalDelay = originalAttempts[index] - originalAttempts[0];
+      const sanitizedDelay = time - sanitizedAttempts[0];
+      expect(Math.abs(sanitizedDelay - originalDelay)).toBeLessThan(100);
+    }
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.github.com/repos/octo/repo/pulls',
       expect.objectContaining({
@@ -148,6 +267,9 @@ describe('PR creation diagnostics through Octokit', () => {
     });
     for (const rawProperty of ['body', 'cause', 'request', 'response']) {
       expect(failure).not.toHaveProperty(rawProperty);
+    }
+    if (scenario.status === 403 && scenario.category === 'rate-limited') {
+      expect(warningLog).toHaveBeenCalled();
     }
     const diagnostics = inspect(
       [failure, ...logs.flatMap((log) => log.mock.calls)],
