@@ -178,8 +178,10 @@ the same drift check.
 
 Handwritten entries under `## [Unreleased]` move into the new release section
 the first time it is generated. Running again for a version that already has a
-section only succeeds when the regenerated content is equivalent; compare
-links, `Full Changelog` lines, and whitespace are ignored. If the content
+section only succeeds when the regenerated content is equivalent; generated
+compare links, `Full Changelog` lines, line endings, and blank lines around the
+section are ignored, while internal blank lines and trailing spaces must match.
+A version with more than one section is always a conflict. If the content
 differs, for example because the section holds entries moved from Unreleased,
 manual edits, new commits, or AI-generated wording that changed between runs,
 the run fails with a conflict (exit code `65`) and leaves the changelog
@@ -949,7 +951,7 @@ npx @nyaomaru/changelog-bot --help
 
 - ❓ _Do I need AI keys?_ → No. The CLI gracefully falls back to heuristic mode.
 - 🔑 _Is GITHUB_TOKEN required?_ → Only when creating PRs (non-dry-run).
-- 🧩 _What if my tag already exists?_ → Duplicate version headings are automatically detected and skipped.
+- 🧩 _What if my tag already exists?_ → If the regenerated section is equivalent it is kept; otherwise the run stops with a conflict and leaves the changelog unchanged.
 - 🔗 _Compare links?_ → Automatically ensured and updated for every release.
 
 **Compatibility Policy**
