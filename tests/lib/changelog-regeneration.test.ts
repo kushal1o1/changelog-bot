@@ -158,14 +158,14 @@ describe('regenerating an existing release', () => {
 });
 
 describe('isEquivalentReleaseSection', () => {
-  test('ignores generated compare links, Full Changelog lines, and whitespace', () => {
+  test('ignores generated compare links, Full Changelog lines, and CRLF', () => {
     // The existing file has its compare link stripped before generation and
-    // may carry an older Full Changelog URL, CRLF endings, or extra blanks.
+    // may carry an older Full Changelog URL or CRLF endings.
     const existing = [
-      '## [v1.1.0] - 2026-12-09  ',
-      '',
+      '## [v1.1.0] - 2026-12-09',
       '',
       '### Fixed',
+      '',
       '- generated fix',
       '',
       '**Full Changelog**: https://github.com/owner/repo/compare/v1.0.0...HEAD',
@@ -174,6 +174,53 @@ describe('isEquivalentReleaseSection', () => {
     expect(
       isEquivalentReleaseSection(existing, generatedSection, '1.1.0'),
     ).toBe(true);
+  });
+
+  test('ignores blank lines at the section edges', () => {
+    const existing = `\n\n${generatedSection}\n\n\n`;
+
+    expect(
+      isEquivalentReleaseSection(existing, generatedSection, '1.1.0'),
+    ).toBe(true);
+  });
+
+  test('treats a blank line inside a list item as content', () => {
+    // WHY: The blank line turns a tight list into a loose one.
+    const generated = generatedSection.replace(
+      '- generated fix',
+      '- generated fix\n  more detail',
+    );
+    const existing = generatedSection.replace(
+      '- generated fix',
+      '- generated fix\n\n  more detail',
+    );
+
+    expect(isEquivalentReleaseSection(existing, generated, '1.1.0')).toBe(
+      false,
+    );
+  });
+
+  test('treats trailing spaces for a hard line break as content', () => {
+    const generated = generatedSection.replace(
+      '- generated fix',
+      '- generated fix\n  more detail',
+    );
+    const existing = generatedSection.replace(
+      '- generated fix',
+      '- generated fix  \n  more detail',
+    );
+
+    expect(isEquivalentReleaseSection(existing, generated, '1.1.0')).toBe(
+      false,
+    );
+  });
+
+  test('treats an extra internal blank line as content', () => {
+    const existing = generatedSection.replace('### Fixed\n', '### Fixed\n\n');
+
+    expect(
+      isEquivalentReleaseSection(existing, generatedSection, '1.1.0'),
+    ).toBe(false);
   });
 
   test('treats a link definition between entries as content', () => {

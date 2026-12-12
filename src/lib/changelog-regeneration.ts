@@ -1,6 +1,9 @@
 import { FULL_CHANGELOG_RE } from '@/constants/release.js';
 import { escapeRegExp } from '@/utils/escape.js';
-import { splitTrailingReferences } from '@/utils/markdown-lines.js';
+import {
+  splitTrailingReferences,
+  trimBlankEdges,
+} from '@/utils/markdown-lines.js';
 import { filterOutsideFencedCode } from '@/utils/release-markdown.js';
 
 const TRAILING_CARRIAGE_RETURN_RE = /\r$/;
@@ -25,24 +28,27 @@ function isGeneratedReferenceLine(
  * WHY: Generated reference metadata is rewritten on every run, and the
  * existing file has the version's compare link stripped before generation.
  * Trailing link definitions belong to the file when the section is last.
- * Blank lines, trailing spaces, and CRLF endings carry no release content.
+ * Only CRLF endings and blank lines at the section edges are normalized:
+ * internal blank lines (tight vs. loose lists), indentation, and trailing
+ * spaces (hard line breaks) change the rendered Markdown, so they must match.
  */
 function normalizeReleaseContent(section: string, version: string): string[] {
   const compareReferenceRegExp = buildCompareReferenceRegExp(version);
   const lines = section
     .split('\n')
     .map((line) => line.replace(TRAILING_CARRIAGE_RETURN_RE, ''));
-  return filterOutsideFencedCode(
-    splitTrailingReferences(lines).body,
-    (line) => !isGeneratedReferenceLine(line, compareReferenceRegExp),
-  )
-    .map((line) => line.trimEnd())
-    .filter((line) => line !== '');
+  return trimBlankEdges(
+    filterOutsideFencedCode(
+      splitTrailingReferences(lines).body,
+      (line) => !isGeneratedReferenceLine(line, compareReferenceRegExp),
+    ),
+  );
 }
 
 /**
  * Check whether an existing release section has the same content as a newly
- * generated one, ignoring generated reference metadata and whitespace.
+ * generated one, ignoring generated reference metadata, CRLF endings, and
+ * blank lines at the section edges.
  * Background: Without provenance markers, handwritten and generated entries
  * cannot be told apart, so any substantive difference is unsafe to overwrite.
  * @param existingSection Section currently in the changelog.
