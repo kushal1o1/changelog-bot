@@ -19,6 +19,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The reusable workflow follows the changelog-bot release major (#420).
+      - dependency-name: necoz-oss/changelog-bot
     groups:
       actions:
         patterns:

@@ -133,6 +133,27 @@ Types include: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
 
 ## 🔒 Security
 
+### GitHub Actions dependencies
+
+Pin external actions and reusable workflows in executable workflows and composite
+actions to full 40-character commit SHAs, including actions maintained by GitHub.
+Resolve the release tag in the upstream repository and put the release version in
+a comment on the same line as the pin. Check both the SHA and its version comment
+when reviewing dependency updates.
+
+Local `./` references resolve within the checked-out revision. The reusable
+changelog workflow intentionally follows `necoz-oss/changelog-bot@v0` so it uses
+the current release in its action major. The release-major contract is tracked in
+[#420](https://github.com/necoz-oss/changelog-bot/issues/420). Public examples may
+show the supported major tags.
+
+The weekly GitHub Actions job in Dependabot updates SHA pins and release comments
+in `.github/workflows/` and the root `action.yml`. It skips the changelog-bot
+self-reference. Preserve that exception and SHA updates when consolidating the
+dependency bots in [#459](https://github.com/necoz-oss/changelog-bot/issues/459).
+
+### Reporting vulnerabilities
+
 If you discover a security vulnerability, please do not open a public issue. Review our [Security Policy](SECURITY.md) for guidelines on reporting vulnerabilities privately.
 
 Thanks again! If you have questions or ideas, open an Issue/PR — we’re friendly. 🚀
