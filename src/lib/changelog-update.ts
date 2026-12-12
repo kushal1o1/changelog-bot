@@ -1,4 +1,8 @@
-import { computeChangelog, ensureCompareLinks } from '@/lib/changelog.js';
+import { ensureCompareLinks } from '@/lib/changelog.js';
+import {
+  computeChangelogResult,
+  type ChangelogComputeStatus,
+} from '@/lib/changelog-compute.js';
 import type { LLMOutput } from '@/types/llm.js';
 import { postprocessSection } from '@/utils/section-postprocess.js';
 import { sanitizeLLMOutput } from '@/utils/sanitize.js';
@@ -32,8 +36,10 @@ export type FinalizeChangelogUpdateParams = {
 export type FinalizeChangelogUpdateResult = {
   /** Sanitized LLM output after section post-processing. */
   llm: LLMOutput;
-  /** Updated changelog content. */
+  /** Updated changelog content, or the existing content on conflict. */
   updated: string;
+  /** How the release section was applied to the changelog. */
+  status: ChangelogComputeStatus;
 };
 
 function ensureCompareLineInSection(
@@ -109,7 +115,9 @@ export function finalizeChangelogUpdate(
     releaseRef,
   );
 
-  const updated = computeChangelog(existing, {
+  // WHY: Report a conflict instead of throwing. Callers may finalize again
+  // after WHY enrichment, and only the final pass decides whether it fails.
+  const { status, changelog } = computeChangelogResult(existing, {
     version,
     newSection: finalizedLlm.new_section_markdown,
     insertAfterAnchor: finalizedLlm.insert_after_anchor!,
@@ -119,6 +127,7 @@ export function finalizeChangelogUpdate(
 
   return {
     llm: finalizedLlm,
-    updated,
+    updated: changelog,
+    status,
   };
 }

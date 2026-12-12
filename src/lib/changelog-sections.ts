@@ -4,6 +4,15 @@ import { escapeRegExp } from '@/utils/escape.js';
 import { isUndefined } from '@/utils/is.js';
 
 /**
+ * Resolve the heading a new release section is inserted below.
+ * @param anchor Requested anchor line.
+ * @returns The anchor when it is an H2 heading, otherwise the Unreleased anchor.
+ */
+export function resolveInsertAnchor(anchor: string): string {
+  return /^##\s/.test(anchor) ? anchor : UNRELEASED_ANCHOR;
+}
+
+/**
  * Insert a rendered section below the given anchor heading, or near the top when absent.
  * If `anchor` is not an H2 heading ("## "), it falls back to the conventional
  * Unreleased anchor to avoid placing content under an unintended line.
@@ -17,8 +26,7 @@ export function insertSection(
   anchor: string,
   newSection: string,
 ): string {
-  const isHeading = /^##\s/.test(anchor);
-  const safeAnchor = isHeading ? anchor : UNRELEASED_ANCHOR;
+  const safeAnchor = resolveInsertAnchor(anchor);
 
   // Normalize the new section: trim outer blank lines to avoid piling up
   const normalizedSection = newSection.trim();
@@ -69,14 +77,20 @@ export function insertSection(
 }
 
 /**
- * Detect duplicate version link labels like "[v1.2.3]" within the content.
+ * Detect duplicate release headings like "## [v1.2.3]" within the content.
+ * WHY: Count H2 headings only. The compare-link definition "[v1.2.3]: ..."
+ * repeats the label, so counting every label treated a single release as a
+ * duplicate and removed it.
  * @param content Changelog text to scan.
  * @param version Semantic version string without leading "v".
- * @returns True when the link label appears more than once.
+ * @returns True when the version heading appears more than once.
  */
 export function hasDuplicateVersion(content: string, version: string): boolean {
-  const regExp = new RegExp(`\\[v${escapeRegExp(version)}\\]`, 'g');
-  return (content.match(regExp) ?? []).length > 1;
+  const headingRegExp = new RegExp(
+    `^##[ \\t]+\\[v${escapeRegExp(version)}\\](?=[ \\t\\r]|$)`,
+    'gm',
+  );
+  return [...content.matchAll(headingRegExp)].length > 1;
 }
 
 /**
@@ -103,11 +117,25 @@ export function hasSection(content: string, version: string): boolean {
 // which differ only in the flags they pass.
 function buildVersionSectionRegExp(version: string, flags: string): RegExp {
   return new RegExp(
-`^##\\s*\\[v${escapeRegExp(
-  version,
-)}\\][^\\n]*\\n[\\s\\S]*?(?=^##\\s*\\[|(?![\\s\\S]))`,
+    `^##\\s*\\[v${escapeRegExp(
+      version,
+    )}\\][^\\n]*\\n[\\s\\S]*?(?=^##\\s*\\[|(?![\\s\\S]))`,
     flags,
   );
+}
+
+/**
+ * Find every section for a version, from its heading to the next version
+ * heading or end of content.
+ * @param content Changelog text to scan.
+ * @param version Version (no leading "v").
+ * @returns Matching sections in document order.
+ */
+export function findVersionSections(
+  content: string,
+  version: string,
+): string[] {
+  return content.match(buildVersionSectionRegExp(version, 'gm')) ?? [];
 }
 
 /**

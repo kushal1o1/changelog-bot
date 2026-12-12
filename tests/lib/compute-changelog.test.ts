@@ -1,6 +1,8 @@
 // @ts-nocheck
 import { test, expect } from '@jest/globals';
 import { computeChangelog } from '@/lib/changelog.js';
+import { computeChangelogResult } from '@/lib/changelog-compute.js';
+import { ChangelogConflictError } from '@/lib/errors.js';
 
 test('inserts new version when missing (after Unreleased)', () => {
   const current = [
@@ -29,7 +31,7 @@ test('inserts new version when missing (after Unreleased)', () => {
   expect(idxNew).toBeLessThan(idxOld);
 });
 
-test('replaces existing version content', () => {
+test('rejects regenerating an existing version with different content', () => {
   const current = [
     '# Changelog',
     '',
@@ -40,19 +42,28 @@ test('replaces existing version content', () => {
     '',
   ].join('\n');
 
-  const out = computeChangelog(current, {
+  const options = {
     version: '1.0.0',
     newSection: '## [v1.0.0]\n- new',
     insertAfterAnchor: '## [Unreleased]',
-  });
+  };
 
-  expect(out.includes('## [v1.0.0]\n- new')).toBe(true);
-  expect(out.includes('- old')).toBe(false);
+  // WHY: Regeneration no longer overwrites differing content; the section
+  // may hold handwritten entries that cannot be told apart from generated ones.
+  expect(computeChangelogResult(current, options)).toEqual({
+    status: 'conflict',
+    changelog: current,
+  });
+  expect(() => computeChangelog(current, options)).toThrow(
+    ChangelogConflictError,
+  );
 });
 
-test('removes duplicates before applying new section', () => {
+// WHY: Each copy may hold handwritten content the equivalence check ignores,
+// such as trailing link definitions, so duplicates are never collapsed.
+test('rejects equivalent duplicate sections and keeps their handwritten definitions', () => {
   const v = '2.0.0';
-  const dupSection = `## [v${v}]\n- a`;
+  const dupSection = `## [v${v}]\n- only once`;
   const current = [
     '# Changelog',
     '',
@@ -60,20 +71,58 @@ test('removes duplicates before applying new section', () => {
     '',
     dupSection,
     '',
+    '[Security-Notice]: https://example.com/security',
+    '',
     dupSection,
     '',
   ].join('\n');
 
-  const out = computeChangelog(current, {
+  const result = computeChangelogResult(current, {
     version: v,
     newSection: `## [v${v}]\n- only once`,
     insertAfterAnchor: '## [Unreleased]',
   });
 
-  const reg = new RegExp(`^##\\s*\\[v${v}\\]`, 'gm');
-  const count = (out.match(reg) || []).length;
-  expect(count).toBe(1);
-  expect(out.includes('- only once')).toBe(true);
+  expect(result).toEqual({ status: 'conflict', changelog: current });
+  expect(result.changelog).toContain(
+    '[Security-Notice]: https://example.com/security',
+  );
+  expect(() =>
+    computeChangelog(current, {
+      version: v,
+      newSection: `## [v${v}]\n- only once`,
+    }),
+  ).toThrow(ChangelogConflictError);
+});
+
+test('regenerating an older version with a compare link keeps its position', () => {
+  const current = [
+    '# Changelog',
+    '',
+    '## [Unreleased]',
+    '',
+    '## [v1.2.0] - 2026-12-01',
+    '- newer',
+    '',
+    '## [v1.1.0] - 2026-11-01',
+    '- older',
+    '',
+    '[v1.1.0]: https://github.com/owner/repo/compare/v1.0.0...v1.1.0',
+    '',
+  ].join('\n');
+
+  const out = computeChangelog(current, {
+    version: '1.1.0',
+    newSection: '## [v1.1.0] - 2026-11-01\n- older',
+    insertAfterAnchor: '## [Unreleased]',
+  });
+
+  expect(out.match(/^## .+$/gm)).toEqual([
+    '## [Unreleased]',
+    '## [v1.2.0] - 2026-12-01',
+    '## [v1.1.0] - 2026-11-01',
+  ]);
+  expect(out.match(/^- older$/gm)).toHaveLength(1);
 });
 
 test('compare link append and unreleased update', () => {
@@ -112,7 +161,7 @@ test('compare link append and unreleased update', () => {
   // Idempotent on re-run
   const again = computeChangelog(out, {
     version: '1.1.0',
-    newSection: '## [v1.1.0]\n- y (updated)',
+    newSection: '## [v1.1.0]\n- y',
     insertAfterAnchor: '## [Unreleased]',
     compareLine: compare,
     unreleasedLine: unreleased,
@@ -154,4 +203,23 @@ test('preserves header block and exact spacing when anchor is missing', () => {
       '',
     ].join('\n'),
   );
+});
+
+test('rejects duplicate sections when any copy differs', () => {
+  const v = '2.0.0';
+  const current = [
+    '## [Unreleased]',
+    '',
+    `## [v${v}]\n- generated`,
+    '',
+    `## [v${v}]\n- generated\n- handwritten`,
+    '',
+  ].join('\n');
+
+  const result = computeChangelogResult(current, {
+    version: v,
+    newSection: `## [v${v}]\n- generated`,
+  });
+
+  expect(result).toEqual({ status: 'conflict', changelog: current });
 });

@@ -68,6 +68,17 @@ export class ChangelogDriftError extends AppError {
 }
 
 /**
+ * Existing release section that cannot be regenerated without losing content.
+ * WHY: Shares the drift exit code so CI fails the same way, but stays a
+ * separate class with its own message so users can tell it from drift.
+ */
+export class ChangelogConflictError extends AppError {
+  constructor(message: string) {
+    super(message, EXIT_DATA);
+  }
+}
+
+/**
  * Format a provider failure for logs, fallback notes, and strict-mode errors.
  * @param error Value thrown by a provider or its response parser.
  * @returns A diagnostic containing only known safe information.

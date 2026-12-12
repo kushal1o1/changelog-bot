@@ -6,6 +6,8 @@ import type { WhyExtractor } from '@/types/why-extractor.js';
 import type { WhyDiagnostics } from '@/types/why.js';
 import type { ChangelogRunDependencies } from '@/lib/changelog-run-dependencies.js';
 import type { ReleaseDraft, ReleaseOutcome } from '@/types/release.js';
+import { formatChangelogConflict } from '@/lib/changelog-compute.js';
+import { ChangelogConflictError } from '@/lib/errors.js';
 
 type ChangelogRunOutputDependencies = Pick<
   ChangelogRunDependencies,
@@ -136,6 +138,14 @@ export async function finalizeChangelogRunOutput(
 
   if (whyOutput.llm !== finalized.llm) {
     finalized = finalize(whyOutput.llm);
+  }
+
+  // WHY: Fail before --check compares, a dry run prints, or delivery writes,
+  // so an unsafe regeneration never reaches the file. `--output stdout` only
+  // prints the release section and never writes the changelog, so it still
+  // succeeds (the Action's `release-notes` output relies on it).
+  if (finalized.status === 'conflict' && params.cli.output !== 'stdout') {
+    throw new ChangelogConflictError(formatChangelogConflict(params.version));
   }
 
   return {

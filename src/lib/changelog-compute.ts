@@ -1,30 +1,78 @@
 import { UNRELEASED_ANCHOR } from '@/constants/changelog.js';
+import { ChangelogConflictError } from '@/lib/errors.js';
 import { updateCompareLinks } from '@/lib/changelog-links.js';
 import {
+  isEquivalentReleaseSection,
+  keepTrailingReferences,
+} from '@/lib/changelog-regeneration.js';
+import {
+  findVersionSections,
   hasDuplicateVersion,
   hasSection,
   insertSection,
-  removeAllSections,
   replaceSection,
+  resolveInsertAnchor,
 } from '@/lib/changelog-sections.js';
+import { insertReleaseBelowUnreleased } from '@/lib/changelog-unreleased.js';
+
+/** Inputs for computing the next changelog content. */
+export type ComputeChangelogOptions = {
+  /** Release version without the leading `v`. */
+  version: string;
+  /** Generated release section, starting with its H2 heading. */
+  newSection: string;
+  /** Heading to insert a new release below. */
+  insertAfterAnchor?: string;
+  /** Compare-link definition to append, if any. */
+  compareLine?: string;
+  /** Unreleased compare-link definition to update, if any. */
+  unreleasedLine?: string;
+};
+
+/**
+ * How the release section was applied.
+ * - `inserted`: the version was new and its section was added.
+ * - `unchanged`: the version existed with equivalent content and was
+ *   refreshed (only generated reference metadata may differ).
+ * - `conflict`: the version existed with different content; nothing changed.
+ */
+export type ChangelogComputeStatus = 'inserted' | 'unchanged' | 'conflict';
+
+/** Result of computing the next changelog content. */
+export type ChangelogComputeResult = {
+  /** How the release section was applied. */
+  status: ChangelogComputeStatus;
+  /** Updated changelog, or the input unchanged on conflict. */
+  changelog: string;
+};
+
+/**
+ * Build the message for a release that cannot be safely regenerated.
+ * @param version Release version without the leading `v`.
+ * @returns Actionable error message.
+ */
+export function formatChangelogConflict(version: string): string {
+  return [
+    `Cannot safely regenerate v${version}: the existing release section differs from the newly generated content.`,
+    'It may contain handwritten entries (for example, entries moved from [Unreleased]) or manual edits, which regeneration would overwrite.',
+    `The changelog was left unchanged. Update or remove the v${version} section manually to regenerate it.`,
+  ].join('\n');
+}
 
 /**
  * Compute the next changelog content deterministically from inputs.
  * WHY: Keep I/O out of core logic so dry-runs and tests remain pure/idempotent.
+ * An existing version is only replaced when its content is equivalent to the
+ * generated section; otherwise the result is a conflict and the input is
+ * returned unchanged, so user-authored content never disappears silently.
  * @param current Existing changelog text.
  * @param options Operation parameters.
- * @returns Updated changelog.
+ * @returns Application status and the resulting changelog.
  */
-export function computeChangelog(
+export function computeChangelogResult(
   current: string,
-  options: {
-    version: string;
-    newSection: string;
-    insertAfterAnchor?: string;
-    compareLine?: string;
-    unreleasedLine?: string;
-  },
-): string {
+  options: ComputeChangelogOptions,
+): ChangelogComputeResult {
   const {
     version,
     newSection,
@@ -33,17 +81,65 @@ export function computeChangelog(
     unreleasedLine,
   } = options;
 
+  // WHY: Duplicate sections may each hold handwritten content the equivalence
+  // check ignores (e.g. trailing link definitions), so collapsing them could
+  // lose it. Leave cleanup to the user instead.
+  if (hasDuplicateVersion(current, version)) {
+    return { status: 'conflict', changelog: current };
+  }
+
+  const isRegeneration = hasSection(current, version);
+  const [existingSection] = findVersionSections(current, version);
+  // WHY: A heading whose section cannot be matched (e.g. a bare heading at the
+  // end of the file) cannot be compared, so treat it as a conflict instead of
+  // inserting a second heading for the same version.
+  if (
+    isRegeneration &&
+    (existingSection === undefined ||
+      !isEquivalentReleaseSection(existingSection, newSection, version))
+  ) {
+    return { status: 'conflict', changelog: current };
+  }
+
   let next = current;
-  if (hasDuplicateVersion(next, version)) {
-    next = removeAllSections(next, version);
-  }
-
-  if (hasSection(next, version)) {
-    next = replaceSection(next, version, newSection);
+  if (existingSection !== undefined) {
+    next = replaceSection(
+      next,
+      version,
+      keepTrailingReferences(newSection, existingSection, version),
+    );
   } else {
-    next = insertSection(next, insertAfterAnchor, newSection);
+    // WHY: Handwritten Unreleased entries belong to this release (Keep a
+    // Changelog); plain insertion would push them below the new section.
+    const mergedChangelog =
+      resolveInsertAnchor(insertAfterAnchor) === UNRELEASED_ANCHOR
+        ? insertReleaseBelowUnreleased(next, newSection)
+        : null;
+    next =
+      mergedChangelog ?? insertSection(next, insertAfterAnchor, newSection);
   }
 
-  next = updateCompareLinks(next, compareLine, unreleasedLine);
-  return next;
+  return {
+    status: isRegeneration ? 'unchanged' : 'inserted',
+    changelog: updateCompareLinks(next, compareLine, unreleasedLine),
+  };
+}
+
+/**
+ * Compute the next changelog content, failing on unsafe regeneration.
+ * @param current Existing changelog text.
+ * @param options Operation parameters.
+ * @returns Updated changelog.
+ * @throws ChangelogConflictError when an existing version section differs
+ *   from the generated section.
+ */
+export function computeChangelog(
+  current: string,
+  options: ComputeChangelogOptions,
+): string {
+  const result = computeChangelogResult(current, options);
+  if (result.status === 'conflict') {
+    throw new ChangelogConflictError(formatChangelogConflict(options.version));
+  }
+  return result.changelog;
 }

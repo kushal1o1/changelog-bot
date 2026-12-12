@@ -35,6 +35,49 @@ test('replaceSection swaps only the matching version block', () => {
   expect(after.includes('- old line')).toBe(false);
 });
 
+test('hasDuplicateVersion ignores the compare-link definition of a single release', () => {
+  const content = [
+    '## [v1.1.0] - 2026-12-01',
+    '',
+    '### Added',
+    '- Handwritten feature',
+    '',
+    '[v1.1.0]: https://github.com/owner/repo/compare/v1.0.0...v1.1.0',
+  ].join('\n');
+
+  expect(hasDuplicateVersion(content, '1.1.0')).toBe(false);
+});
+
+test('hasDuplicateVersion detects two headings for the same version', () => {
+  const content = [
+    '## [v1.1.0] - 2026-12-01',
+    '- first',
+    '',
+    '## [v1.1.0] - 2026-12-02',
+    '- second',
+  ].join('\n');
+
+  expect(hasDuplicateVersion(content, '1.1.0')).toBe(true);
+});
+
+test('hasDuplicateVersion ignores version labels outside headings', () => {
+  const content = [
+    '## [v1.1.0]',
+    '- follow-up to [v1.1.0] notes',
+    '',
+    '## [v1.1.0-rc.1]',
+    '- prerelease',
+  ].join('\n');
+
+  expect(hasDuplicateVersion(content, '1.1.0')).toBe(false);
+});
+
+test('hasDuplicateVersion detects duplicate headings with CRLF line endings', () => {
+  const content = '## [v1.1.0]\r\n- first\r\n\r\n## [v1.1.0]\r\n- second\r\n';
+
+  expect(hasDuplicateVersion(content, '1.1.0')).toBe(true);
+});
+
 test('removeAllSections deletes duplicates and normalizes spacing', () => {
   const v = '2.0.0';
   const section = `## [v${v}]\n- a`;

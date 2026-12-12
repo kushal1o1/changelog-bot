@@ -231,6 +231,7 @@ export function createChangelogRunDeps(
     >((params) => ({
       llm: params.llm,
       updated: 'updated changelog',
+      status: 'inserted',
     })),
     runWhyExtraction: jest.fn<ChangelogRunDependencies['runWhyExtraction']>(
       async (params) => ({
